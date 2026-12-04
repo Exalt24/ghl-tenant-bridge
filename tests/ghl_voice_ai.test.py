@@ -51,6 +51,8 @@ class State:
         self.drop_notify = False       # the agent keeps no notification list (a silent loss)
         self.drop_actions = False      # actions are accepted and not kept
         self.refuse_prefix = None
+        self.mangle_agent = None       # a function that changes what a read of the agent returns
+        self.mangle_calendar = None    # the same for a read of the calendar
 
     def new_id(self, kind):
         self.n += 1
@@ -137,6 +139,8 @@ def make_handler(state):
             m = re.fullmatch(r"/calendars/([^/]+)", P)
             if m and method == "GET":
                 cal = next((x for x in state.calendars if x["id"] == m.group(1)), None)
+                if cal and state.mangle_calendar:
+                    cal = state.mangle_calendar(json.loads(json.dumps(cal)))
                 return self.send(200, {"calendar": cal}) if cal else self.send(404, {"message": "not found"})
             if P == "/voice-ai/agents":
                 if method == "GET":
@@ -159,8 +163,11 @@ def make_handler(state):
                 if a is None:
                     return self.send(404, {"message": "agent not found"})
                 if method == "GET":
-                    return self.send(200, a)
+                    shown = json.loads(json.dumps(a))
+                    return self.send(200, state.mangle_agent(shown) if state.mangle_agent else shown)
                 if method == "PATCH":
+                    if "locationId" in (body or {}):
+                        return self.send(422, {"message": ["property locationId should not exist"]})
                     a.update({k: val for k, val in body.items() if k not in ("id", "actions", "locationId")})
                     return self.send(200, a)
             if P == "/voice-ai/actions" and method == "POST":
@@ -332,6 +339,69 @@ try:
 except g.CheckFailed:
     check("two agents with our name stop the run instead of picking one", True)
 r.close()
+
+# a changed answer on a read is caught, one guard at a time
+def set_(key, val):
+    def f(o):
+        o[key] = val
+        return o
+    return f
+
+
+def action_edit(name, key, val):
+    def f(o):
+        for a in o["actions"]:
+            if a["name"] == name:
+                a["actionParameters"][key] = val
+        return o
+    return f
+
+
+for label, mangle in (
+    ("a stored prompt that differs from the one sent", set_("agentPrompt", "Be nice.")),
+    ("a stored welcome line that differs", set_("welcomeMessage", "Hi")),
+    ("a stored timezone that differs", set_("timezone", "Asia/Manila")),
+    ("a stored call length that differs", set_("maxCallDuration", 900)),
+    ("a stored business name that differs", set_("businessName", "Someone Else")),
+    ("a transfer number that differs", action_edit("Hand over to the on-call person", "transferToValue", "+15125550199")),
+    ("a booking action on another calendar", action_edit("Book a service visit", "calendarId", "OTHERCAL")),
+    ("an extraction that writes to another field", action_edit("Save caller ZIP code", "contactFieldId", "OTHERFIELD")),
+):
+    r = Rig()
+    r.state.mangle_agent = mangle
+    try:
+        r.run()
+        check("the read back catches " + label, False)
+    except g.CheckFailed:
+        check("the read back catches " + label, True)
+    r.close()
+
+for label, mangle in (
+    ("a calendar open on Saturday", lambda c: c["openHours"].append({"daysOfTheWeek": [6], "hours": []}) or c),
+    ("a calendar with no team member", set_("teamMembers", [])),
+    ("a calendar of another location", set_("locationId", "ELSEWHERE")),
+    ("a calendar with a different slot length", set_("slotDuration", 30)),
+):
+    r = Rig()
+    r.state.mangle_calendar = mangle
+    try:
+        r.run()
+        check("the read back catches " + label, False)
+    except g.CheckFailed:
+        check("the read back catches " + label, True)
+    r.close()
+
+# a prompt that fails its own lint is never sent
+real_prompt = v.agent_prompt
+v.agent_prompt = lambda zips=None: "Answer the phone."
+r = Rig()
+try:
+    r.run()
+    check("a prompt that fails its lint stops the run before anything is created", False)
+except g.CheckFailed:
+    check("a prompt that fails its lint stops the run before anything is created", r.state.creates == [], str(r.state.creates))
+r.close()
+v.agent_prompt = real_prompt
 
 # ---- the stand-in itself refuses what the real API refused (so the test cannot pass by accident) ----
 r = Rig()

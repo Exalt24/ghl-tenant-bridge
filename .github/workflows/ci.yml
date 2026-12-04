@@ -29,6 +29,10 @@ jobs:
         run: |
           python tests/ghl_setup.test.py
           python tests/ghl_setup_mutants.py
+      - name: Voice AI receptionist build, on a stand-in server (no token)
+        run: |
+          python tests/ghl_voice_ai.test.py
+          python tests/ghl_voice_ai_mutants.py
 
   # The SMS bridge, on stand-in servers for the gateway and HighLevel: no phone, no token, no network beyond localhost.
   sms-provider:

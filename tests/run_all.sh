@@ -22,6 +22,7 @@ run "swdi live (23 checks)"      node tests/swdi.test.mjs
 run "geo live (31 checks)"       node tests/geo.test.mjs
 run "outbox logic (56 checks)"   node tests/outbox.test.mjs
 run "ghl setup offline (53 checks)" python tests/ghl_setup.test.py
+run "ghl voice ai offline (54 checks)" python tests/ghl_voice_ai.test.py
 printf "%-38s " "published keys"
 python tests/verify_public_keys.py >/dev/null 2>&1; rc=$?
 if [ $rc -eq 0 ]; then echo PASS; elif [ $rc -eq 2 ]; then echo "SKIP (no scraped keys file: set GHL_PUBLISHED_KEYS_JSON)"; else echo FAIL; fail=1; fi
@@ -125,6 +126,10 @@ if [ -f "$HOSTED_ENV" ] || [ -n "$HOSTED_ENV" ] && [ -f "$HOSTED_ENV" ]; then
 else
   echo "SKIP (set HOSTED_ENV to a hosted_env.json to run)"
 fi
+
+printf "%-38s " "voice ai receptionist (live GHL)"
+out=$(python tests/voice_ai_hvac_receptionist.py 2>&1); rc=$?
+if [ $rc -eq 2 ]; then echo "SKIP (no sandbox token file: set GHL_SANDBOX_PIT_FILE)"; elif echo "$out" | grep -q "BUILT AND READ BACK"; then echo PASS; else echo FAIL; fail=1; fi
 
 echo ""
 if [ "$fail" = 0 ]; then
