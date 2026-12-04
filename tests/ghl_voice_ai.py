@@ -20,6 +20,9 @@ AGENT_NAME = "HVAC Receptionist (API demo)"
 BUSINESS_NAME = "Northline Heating and Air"
 CALENDAR_NAME = "HVAC service visit (API demo)"
 TIMEZONE = "America/Chicago"
+# The vendor page gives no upper bound, the sandbox refused 4, 5 and 7 days with "Invalid actionParameters"
+# and took 3 (measured 2026-12-05), so the booking action offers three days ahead.
+OFFER_DAYS = 3
 TRANSFER_NUMBER = "+15125550143"      # a 555 number: nothing rings
 NOTIFY_EMAIL = "dispatch@northline-demo.example"
 WELCOME = "Thanks for calling Northline Heating and Air. This is the automated assistant. What can I help you with today?"
@@ -148,7 +151,7 @@ def action_bodies(agent_id, location_id, calendar_id, field_ids):
     out = [
         {"agentId": agent_id, "locationId": location_id, "actionType": "APPOINTMENT_BOOKING",
          "name": "Book a service visit",
-         "actionParameters": {"calendarId": calendar_id, "daysOfOfferingDates": 7,
+         "actionParameters": {"calendarId": calendar_id, "daysOfOfferingDates": OFFER_DAYS,
                               "slotsPerDay": 3, "hoursBetweenSlots": 2}},
         {"agentId": agent_id, "locationId": location_id, "actionType": "CALL_TRANSFER",
          "name": "Hand over to the on-call person",
