@@ -90,6 +90,8 @@ jobs:
       DATABASE_URL_TEST: postgresql://postgres:pw@127.0.0.1:5432/postgres
       # With this set, a missing Postgres is a failure, never a quiet skip.
       RELAY_REQUIRE_POSTGRES: "1"
+      # Likewise for the Cognito emulator tests (moto in Docker): a missing Docker is a failure, never a quiet skip.
+      RELAY_REQUIRE_COGNITO_EMULATOR: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -172,6 +174,14 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - name: Offline plan
         run: terraform plan -input=false -var-file=plan.tfvars.example
+        env:
+          AWS_ACCESS_KEY_ID: offline
+          AWS_SECRET_ACCESS_KEY: offline
+      - name: The offline plan holds the Cognito pool, client, hosted domain and both groups
+        run: |
+          terraform plan -input=false -var-file=plan.tfvars.example -out=plan.tfplan
+          terraform show -json plan.tfplan > plan.json
+          python tests/check_plan_cognito.py plan.json
         env:
           AWS_ACCESS_KEY_ID: offline
           AWS_SECRET_ACCESS_KEY: offline

@@ -150,8 +150,44 @@ T_WIN_REG = [  # the two tests that really call Register-ScheduledTask (the SYST
 ]
 T_EXT = ["tests/test_extension_config.py"]
 T_HOLD = ["tests/test_hold_unresolved.py"]
+T_COG = ["tests/test_cognito.py"]
+COGF = "relay/cognito.py"
 
 MUTANTS: list[Mutant] = [
+    # ---- cognito: sign in with an Amazon Cognito token on the human routes -------------------------------------------
+    M('cognito: any signing algorithm is accepted', COGF, ('        if header.get("alg") != "RS256":\n            raise CognitoError("token-alg")', '        if False:\n            raise CognitoError("token-alg")'), tests=T_COG),
+    M('cognito: the signature is never verified', COGF, ('            key.verify(_b64url(parts[2]), f"{parts[0]}.{parts[1]}".encode("ascii"), padding.PKCS1v15(), hashes.SHA256())', '            pass'), tests=T_COG),
+    M('cognito: the issuer is not checked', COGF, ('        if claims.get("iss") != self.cfg.issuer:', '        if False:'), tests=T_COG),
+    M('cognito: any token_use is accepted', COGF, ('        if use not in TOKEN_USES:', '        if False:'), tests=T_COG),
+    M('cognito: the app client is not checked', COGF, ('        if not isinstance(presented_client, str) or presented_client != self.cfg.client_id:', '        if not isinstance(presented_client, str):'), tests=T_COG),
+    M('cognito: an id token is also accepted by client_id', COGF, ('presented_client = claims.get("client_id") if use == "access" else claims.get("aud")', 'presented_client = claims.get("client_id") or claims.get("aud")'), tests=T_COG),
+    M('cognito: an expired token is accepted', COGF, ('or exp <= now:', 'or False:'), tests=T_COG),
+    M('cognito: a token expiring this second is accepted', COGF, ('or exp <= now:', 'or exp < now:'), tests=T_COG),
+    M('cognito: an issue time far in the future is accepted', COGF, ('iat > now + 60', 'iat > now + 6000'), tests=T_COG),
+    M('cognito: a token with no subject is accepted', COGF, ('        if not isinstance(sub, str) or not sub:', '        if False:'), tests=T_COG),
+    M('cognito: the key document is refetched with no cooldown', COGF, ('            cooled = self._last_attempt is None or now - self._last_attempt >= JWKS_REFETCH_COOLDOWN_S', '            cooled = True'), tests=T_COG),
+    M('cognito: a failed refetch throws the cached keys away', COGF, ('                    if not self._keys:\n                        raise\n', '                    raise\n'), tests=T_COG),
+    M('cognito: the key cache never expires', COGF, ('            fresh = self._fetched_at is not None and now - self._fetched_at < JWKS_TTL_S', '            fresh = self._fetched_at is not None'), tests=T_COG),
+    M('cognito: the cache is not used inside the hour', COGF, ('            if fresh and kid in self._keys:\n                return self._keys[kid]\n', ''), tests=T_COG),
+    M('cognito: member outranks admin when a user holds both groups', COGF, ('    if "admin" in roles:\n        return "admin"\n    return "member" if "member" in roles else None', '    if "member" in roles:\n        return "member"\n    return "admin" if "admin" in roles else None'), tests=T_COG),
+    M('cognito: a key under 2048 bits is used', COGF, ('            if key.key_size >= MIN_RSA_BITS:', '            if True:'), tests=T_COG),
+    M('cognito: an encryption key is used to verify', COGF, ('jwk.get("use", "sig") != "sig"', 'False'), tests=T_COG),
+    M('cognito app: a member passes the admin gate', APP, ('        return None if who.role == "admin" else _err(403, "forbidden")', '        return None if who.role else _err(403, "forbidden")'), tests=T_COG),
+    M('cognito app: the static admin token stops working beside Cognito', APP, ('        if cfg.admin_token and _any_match(presented, cfg.admin_token):\n            return None\n', ''), tests=T_COG),
+    M('cognito app: with Cognito off the admin routes are open', APP, ('        if verifier is None:\n            return _err(404, "not-found") if not cfg.admin_token else _err(401, "unauthorised")', '        if verifier is None:\n            return None'), tests=T_COG),
+    M('cognito app: a member reads any tenant', APP, ('        if who.role is None or (who.role == "member" and who.tenant != tenant):', '        if who.role is None or (who.role == "member" and False):'), tests=T_COG),
+    M('cognito app: a user in no group reads their tenant', APP, ('        if who.role is None or (who.role == "member" and who.tenant != tenant):', '        if (who.role == "member" and who.tenant != tenant):'), tests=T_COG),
+    M('cognito app: a user in no group gets a profile', APP, ('        if who.role is None:\n            return _err(403, "forbidden")\n        return jsonify({"ok": True, "sub"', '        return jsonify({"ok": True, "sub"'), tests=T_COG),
+    M('cognito app: unreachable keys read as a bad token', APP, ('            return _err(503, "auth-keys")', '            return _err(401, "unauthorised")'), tests=T_COG),
+    M('cognito app: the refusal names its reason', APP, ('            return _err(401, "unauthorised")\n        except CognitoUnavailable:', '            return _err(401, exc.reason)\n        except CognitoUnavailable:'), tests=T_COG),
+    M('cognito config: the emulator key address is accepted in prod', CFG, ('        if relay_env == "prod":\n            raise ConfigError("RELAY_COGNITO_JWKS_URL is for a local emulator and is refused in prod")', "        if False:\n            raise ConfigError('x')"), tests=T_COG),
+    M('cognito config: the emulator key address may be a remote host', CFG, ('        check_base_url(jwks_url, live, "RELAY_COGNITO_JWKS_URL")', '        pass'), tests=T_COG),
+    M('cognito config: any switch value is accepted', CFG, ('    if switch not in ("", "0", "1"):', '    if False:'), tests=T_COG),
+    M('cognito config: a malformed pool id is accepted', CFG, ('    if not POOL_ID_RE.match(pool):', '    if False:'), tests=T_COG),
+    M('cognito config: a malformed client id is accepted', CFG, ('    if not CLIENT_ID_RE.match(client):', '    if False:'), tests=T_COG),
+    M('cognito config: the worker role reads the Cognito settings', CFG, ('    cognito = _parse_cognito(env, relay_env, live) if role == "web" else None', '    cognito = _parse_cognito(env, relay_env, live)'), tests=T_COG),
+    M('cognito store: the event count is of every other tenant', STORE, ('SELECT COUNT(*) AS n FROM events WHERE tenant = ?", (tenant,)', 'SELECT COUNT(*) AS n FROM events WHERE tenant <> ?", (tenant,)'), tests=T_COG),
+    M('cognito store: the delivery counts are of every other tenant', STORE, ('FROM deliveries WHERE tenant = ? GROUP BY state', 'FROM deliveries WHERE tenant <> ? GROUP BY state'), tests=T_COG),
     # ---- hold_unresolved: a send that may have landed, on a vendor that cannot be asked, is not sent again --------------
     M("hold: an ambiguous answer is retried instead of held", FAN,
       ("        elif outcome.kind == AMBIGUOUS and holds:\n", "        elif False:\n"), tests=T_HOLD),
@@ -359,7 +395,7 @@ MUTANTS: list[Mutant] = [
     M("a workflow body without event_key is accepted", APP, ('        if event_key is None and tcfg.dedupe_mode != "body_hash":', "        if False:"), tests=T_APP),
     M("the workflow key is built from the contact id alone", APP,
       ("            key, basis = ghl.derive_key(tenant, payload, raw, event_key=event_key)", "            key, basis = ghl.sha256_hex(tenant, str(payload.get('contact_id'))), 'body-hash'"), tests=T_APP),
-    M("the admin routes accept the ingest token", APP, ("_any_match(_bearer(request.headers.get(\"Authorization\")), cfg.admin_token)", "_any_match(_bearer(request.headers.get(\"Authorization\")), cfg.ingest_token)"), tests=T_APP),
+    M("the admin routes accept the ingest token", APP, ("_any_match(presented, cfg.admin_token)", "_any_match(presented, cfg.ingest_token)"), tests=T_APP),
     M("replay of a done row allowed without a sink", APP, ("        if force and not sink:", "        if False:"), tests=T_APP),
     M("the app does not install the log mask", APP, ("    redact.install()\n    redact.register(*cfg.secret_values())", "    redact.register(*cfg.secret_values())"), tests=T_APP + T_SEC),
     M("the app does not register the secrets for redaction", APP, ("    redact.register(*cfg.secret_values())\n    if deps is None:", "    if deps is None:"), tests=T_APP),

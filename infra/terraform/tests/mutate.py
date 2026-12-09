@@ -68,6 +68,25 @@ MUTANTS = [
     ("a desired count outside the bounds is accepted", "variables.tf", "condition     = var.web_desired_count >= var.web_min_count && var.web_desired_count <= var.web_max_count", "condition     = var.web_desired_count >= 0", "a_desired_count_outside_the_scaling_bounds_is_refused"),
     ("a zero task floor is accepted", "variables.tf", "condition     = var.web_min_count >= 1", "condition     = var.web_min_count >= 0", "a_zero_task_floor_is_refused"),
     ("one subnet accepted", "variables.tf", "condition     = length(var.public_subnet_ids) >= 2", "condition     = length(var.public_subnet_ids) >= 1", "subnets_in_two_zones_are_required"),
+    ('cognito client gets a secret', 'cognito.tf', 'generate_secret                      = false', 'generate_secret                      = true', 'cognito_sign_in_is_a_public_code_flow_client_with_two_groups_and_a_hosted_domain'),
+    ('cognito client allows the implicit flow', 'cognito.tf', 'allowed_oauth_flows                  = ["code"]', 'allowed_oauth_flows                  = ["code", "implicit"]', 'cognito_sign_in_is_a_public_code_flow_client_with_two_groups_and_a_hosted_domain'),
+    ('cognito client allows a password flow', 'cognito.tf', 'explicit_auth_flows                  = ["ALLOW_REFRESH_TOKEN_AUTH"]', 'explicit_auth_flows                  = ["ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_PASSWORD_AUTH"]', 'cognito_sign_in_is_a_public_code_flow_client_with_two_groups_and_a_hosted_domain'),
+    ('cognito client may write the tenant', 'cognito.tf', 'write_attributes = ["email"]', 'write_attributes = ["email", "custom:tenant"]', 'cognito_sign_in_is_a_public_code_flow_client_with_two_groups_and_a_hosted_domain'),
+    ('cognito client cannot read the tenant', 'cognito.tf', 'read_attributes  = ["email", "email_verified", "custom:tenant"]', 'read_attributes  = ["email", "email_verified"]', 'cognito_sign_in_is_a_public_code_flow_client_with_two_groups_and_a_hosted_domain'),
+    ('cognito pool allows self sign-up', 'cognito.tf', 'allow_admin_create_user_only = true', 'allow_admin_create_user_only = false', 'cognito_sign_in_is_a_public_code_flow_client_with_two_groups_and_a_hosted_domain'),
+    ('cognito admin group no longer outranks member', 'cognito.tf', 'precedence   = 1', 'precedence   = 3', 'cognito_sign_in_is_a_public_code_flow_client_with_two_groups_and_a_hosted_domain'),
+    ('cognito hosted domain is not the variable', 'cognito.tf', 'domain       = var.cognito_domain_prefix', 'domain       = "a-fixed-prefix"', 'cognito_sign_in_is_a_public_code_flow_client_with_two_groups_and_a_hosted_domain'),
+    ('the web task loses the pool id', 'cognito.tf', '    { name = "RELAY_COGNITO_USER_POOL_ID", value = aws_cognito_user_pool.relay.id },\n', '', 'the_web_task_gets_the_pool_and_client_ids_and_the_worker_gets_nothing_of_cognito'),
+    ('the web task gets the pool id as the client id', 'cognito.tf', 'value = aws_cognito_user_pool_client.spa.id }', 'value = aws_cognito_user_pool.relay.id }', 'the_web_task_gets_the_pool_and_client_ids_and_the_worker_gets_nothing_of_cognito'),
+    ('the worker task gets the Cognito settings', 'ecs.tf', '      environment            = local.environment\n      secrets                = local.secrets_worker', '      environment            = concat(local.environment, local.cognito_environment)\n      secrets                = local.secrets_worker', 'the_web_task_gets_the_pool_and_client_ids_and_the_worker_gets_nothing_of_cognito'),
+    ('the web task no longer gets the Cognito settings', 'ecs.tf', 'environment            = concat(local.environment, local.cognito_environment)', 'environment            = local.environment', 'the_web_task_gets_the_pool_and_client_ids_and_the_worker_gets_nothing_of_cognito'),
+    ('the emulator key address is set on the web task', 'cognito.tf', '    { name = "RELAY_AUTH_COGNITO", value = "1" },\n', '    { name = "RELAY_AUTH_COGNITO", value = "1" },\n    { name = "RELAY_COGNITO_JWKS_URL", value = "http://127.0.0.1:5000" },\n', 'the_web_task_gets_the_pool_and_client_ids_and_the_worker_gets_nothing_of_cognito'),
+    ('a hosted domain prefix with a reserved word is accepted', 'variables.tf', ' && !can(regex("aws|amazon|cognito", var.cognito_domain_prefix))', '', 'a_hosted_domain_prefix_with_a_reserved_word_is_refused'),
+    ('a plain http callback is accepted', 'variables.tf', 'length(var.cognito_callback_urls) > 0 && alltrue([for u in var.cognito_callback_urls : can(regex("^(https://|http://localhost[:/])", u))])', 'length(var.cognito_callback_urls) > 0', 'a_plain_http_callback_is_refused_except_on_localhost'),
+    ('the member group is renamed (source check)', 'cognito.tf', '  name         = "member"', '  name         = "members"', 'script:check_wiring.py'),
+    ('the switch variable is renamed (source check)', 'cognito.tf', '{ name = "RELAY_AUTH_COGNITO", value = "1" }', '{ name = "RELAY_AUTH_COGNITO_ON", value = "1" }', 'script:check_wiring.py'),
+    ('the emulator key address is set on the web task (source check)', 'cognito.tf', '    { name = "RELAY_AUTH_COGNITO", value = "1" },\n', '    { name = "RELAY_AUTH_COGNITO", value = "1" },\n    { name = "RELAY_COGNITO_JWKS_URL", value = "http://127.0.0.1:5000" },\n', 'script:check_wiring.py'),
+    ('the worker task gets the Cognito settings (source check)', 'ecs.tf', '      environment            = local.environment\n      secrets                = local.secrets_worker', '      environment            = concat(local.environment, local.cognito_environment)\n      secrets                = local.secrets_worker', 'script:check_wiring.py'),
 ]
 
 
@@ -79,6 +98,8 @@ def main():
     work = tempfile.mkdtemp(prefix="tfmut_")
     cache = os.path.join(tempfile.gettempdir(), "tf_plugin_cache")
     os.makedirs(cache, exist_ok=True)
+    # The stack is copied to a temp folder, so the source check that reads the relay's Cognito names is told where the real relay is.
+    os.environ.setdefault("RELAY_SRC", os.path.join(os.path.dirname(os.path.dirname(STACK)), "relay", "relay"))
     env = dict(os.environ, TF_PLUGIN_CACHE_DIR=cache, TF_IN_AUTOMATION="1", NO_COLOR="1")
     failures = []
     try:

@@ -174,7 +174,7 @@ resource "aws_ecs_task_definition" "web" {
       readonlyRootFilesystem = true
       user                   = "10001"
       portMappings           = [{ containerPort = 8000, protocol = "tcp" }]
-      environment            = local.environment
+      environment            = concat(local.environment, local.cognito_environment)
       secrets                = local.secrets_web
       mountPoints            = local.mount_points
       logConfiguration       = local.log_configuration

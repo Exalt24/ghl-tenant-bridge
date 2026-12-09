@@ -678,6 +678,16 @@ class SqlStore:
             }
         return {"suppressed": int(sup), "events": int(ev), "deliveries": by_state}
 
+    def tenant_summary(self, tenant: str) -> dict[str, Any]:
+        """Events and deliveries by state for one tenant, for the signed in summary route."""
+        with self.tx(write=False) as t:
+            ev = t.execute("SELECT COUNT(*) AS n FROM events WHERE tenant = ?", (tenant,)).fetchone()["n"]
+            by_state = {
+                r["state"]: int(r["n"])
+                for r in self._rows(t.execute("SELECT state, COUNT(*) AS n FROM deliveries WHERE tenant = ? GROUP BY state", (tenant,)))
+            }
+        return {"events": int(ev), "deliveries": by_state}
+
     def due_in_s(self, sink: str | None = None) -> float | None:
         """Seconds until the earliest pending row (of one sink, or any) becomes claimable, 0 if one is claimable now,
         None if none is pending."""

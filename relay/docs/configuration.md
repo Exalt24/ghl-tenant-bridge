@@ -11,6 +11,8 @@ Back to the [relay README](../README.md).
 | `DATABASE_URL` | Postgres. Without it SQLite is used at `RELAY_DB_PATH`. |
 | `RELAY_DB_PATH`, `RELAY_INLINE_WORKER` | SQLite in prod is refused unless both are set (an absolute path on a mounted volume, and the worker running as a thread in the same container). A separate `worker --once` service or a pull service needs Postgres. |
 | `RELAY_INGEST_TOKEN`, `RELAY_INGEST_TOKEN_PREVIOUS`, `RELAY_ADMIN_TOKEN` | At least 16 characters. The admin token must differ from the ingest tokens. |
+| `RELAY_AUTH_COGNITO`, `RELAY_COGNITO_USER_POOL_ID`, `RELAY_COGNITO_APP_CLIENT_ID` | `RELAY_AUTH_COGNITO=1` accepts an Amazon Cognito access or ID token on the human routes (`/me`, `/tenants/<tenant>/summary` and the two admin routes), beside the static admin token. The other two name the user pool (such as `us-east-1_AbCdEfGhI`) and the app client, and the relay refuses to start when the switch is on and either is missing or malformed. Unset or `0` leaves every route as it was. Only the web role reads them. |
+| `RELAY_COGNITO_JWKS_URL` | For a local Cognito compatible emulator only: the address of the pool's key document, used in place of the one derived from the pool id. Refused in prod, and outside prod it must be a local host unless `RELAY_LIVE` is 1. |
 | `ALERT_WEBHOOK` | A Slack webhook for relay alerts, one digest per sink per 15 minutes. Without it the digest goes to the log as `RELAY_ALERT`. |
 | `RELAY_WORKER_INTERVAL_S` | Idle wait between passes, default 5. |
 | `RELAY_LEASE_MIN_S` | The floor of a delivery's lease in seconds, default 300, at least 1. A lease is never shorter than three sink timeouts whatever this says, so lowering it only helps a test or a recovery drill. |

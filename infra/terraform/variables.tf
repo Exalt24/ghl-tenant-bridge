@@ -188,3 +188,35 @@ variable "offline_plan" {
   type        = bool
   default     = false
 }
+
+variable "cognito_domain_prefix" {
+  description = "The prefix of the hosted sign-in page address, https://<prefix>.auth.<region>.amazoncognito.com. It is unique across a region, so pick your own. Cognito refuses a prefix that contains aws, amazon or cognito."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", var.cognito_domain_prefix)) && !can(regex("aws|amazon|cognito", var.cognito_domain_prefix))
+    error_message = "cognito_domain_prefix must be lowercase letters, digits and hyphens, not start or end with a hyphen, and not contain aws, amazon or cognito."
+  }
+}
+
+variable "cognito_callback_urls" {
+  description = "Where the hosted page may send the browser back to after sign-in. https only, except for localhost."
+  type        = list(string)
+  default     = ["http://localhost:3000/callback"]
+
+  validation {
+    condition     = length(var.cognito_callback_urls) > 0 && alltrue([for u in var.cognito_callback_urls : can(regex("^(https://|http://localhost[:/])", u))])
+    error_message = "Every callback URL must start with https://, or with http://localhost for local development."
+  }
+}
+
+variable "cognito_logout_urls" {
+  description = "Where the hosted page may send the browser back to after sign-out. https only, except for localhost."
+  type        = list(string)
+  default     = ["http://localhost:3000/"]
+
+  validation {
+    condition     = alltrue([for u in var.cognito_logout_urls : can(regex("^(https://|http://localhost[:/])", u))])
+    error_message = "Every logout URL must start with https://, or with http://localhost for local development."
+  }
+}

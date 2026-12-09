@@ -18,5 +18,6 @@ infra/terraform/.terraform/
 infra/terraform/*.tfstate
 infra/terraform/*.tfstate.*
 infra/terraform/*.tfplan
+infra/terraform/plan.json
 __pycache__/
 *.pyc

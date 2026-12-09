@@ -1,4 +1,5 @@
-"""Flask app: the ingress routes. /health, /ingest, /hooks/<tenant>/workflow, /webhooks/ghl and the two admin routes.
+"""Flask app: the ingress routes. /health, /ingest, /hooks/<tenant>/workflow, /webhooks/ghl and the two admin routes, plus /me and
+/tenants/<tenant>/summary for people signed in through Amazon Cognito (only when RELAY_AUTH_COGNITO=1).
 
 Rules every route follows:
   - Auth before anything else is read. Secrets are compared with hmac.compare_digest.
@@ -23,6 +24,7 @@ from flask import Flask, Response, jsonify, request
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from . import fanout, fathom_hook, ghl, redact
+from .cognito import CognitoError, CognitoUnavailable, CognitoVerifier, Principal
 from .config import Config, load_config
 from .fanout import Unrouted
 from .http import Http
@@ -78,6 +80,7 @@ def create_app(cfg: Config | None = None, deps: Deps | None = None) -> Flask:
     if deps is None:
         deps = Deps(store=open_store(cfg.database_url, cfg.db_path), http=Http())
     store = deps.store
+    verifier = CognitoVerifier(cfg.cognito, deps.http, deps.clock) if cfg.cognito is not None else None
     app = Flask(__name__)
     app.config["RELAY_CFG"] = cfg
     app.config["RELAY_STORE"] = store
@@ -270,11 +273,63 @@ def create_app(cfg: Config | None = None, deps: Deps | None = None) -> Flask:
         return jsonify({"ok": True, "duplicate": result.duplicate, "event_id": result.event_id})
 
     def admin_gate() -> Response | None:
-        if not cfg.admin_token:
-            return _err(404, "not-found")
-        if not _any_match(_bearer(request.headers.get("Authorization")), cfg.admin_token):
+        presented = _bearer(request.headers.get("Authorization"))
+        # The static token keeps working exactly as before. Cognito is one more accepted route, and only when it is switched on.
+        if cfg.admin_token and _any_match(presented, cfg.admin_token):
+            return None
+        if verifier is None:
+            return _err(404, "not-found") if not cfg.admin_token else _err(401, "unauthorised")
+        who = cognito_principal()
+        if isinstance(who, Response):
+            return who
+        return None if who.role == "admin" else _err(403, "forbidden")
+
+    def cognito_principal() -> Principal | Response:
+        """The signed in person behind a Cognito token, or the error answer. 401 for a token that does not verify, 503 when the
+        keys cannot be fetched (the client keeps its token and retries), never a reason in the body."""
+        assert verifier is not None
+        token = _bearer(request.headers.get("Authorization"))
+        if token is None:
             return _err(401, "unauthorised")
-        return None
+        try:
+            return verifier.verify(token)
+        except CognitoError as exc:
+            log.info("cognito token refused: %s", exc.reason)
+            return _err(401, "unauthorised")
+        except CognitoUnavailable:
+            log.error("cognito keys unavailable")
+            return _err(503, "auth-keys")
+
+    @app.get("/me")
+    def me_route() -> Response:
+        if verifier is None:
+            return _err(404, "not-found")
+        who = cognito_principal()
+        if isinstance(who, Response):
+            return who
+        if who.role is None:
+            return _err(403, "forbidden")
+        return jsonify({"ok": True, "sub": who.sub, "username": who.username, "role": who.role, "groups": list(who.groups), "tenant": who.tenant})
+
+    @app.get("/tenants/<tenant>/summary")
+    def tenant_summary_route(tenant: str) -> Response:
+        """Event and delivery counts for one tenant. An admin may read any configured tenant; a member only the tenant named in their own
+        `custom:tenant` claim, so a member of one tenant gets 403 on every other tenant's path."""
+        if verifier is None:
+            return _err(404, "not-found")
+        who = cognito_principal()
+        if isinstance(who, Response):
+            return who
+        if who.role is None or (who.role == "member" and who.tenant != tenant):
+            return _err(403, "forbidden")
+        if tenant not in cfg.tenants:
+            return _err(404, "unknown-tenant")
+        try:
+            counts = store.tenant_summary(tenant)
+        except Exception as exc:
+            log.error("tenant summary failed: %s", type(exc).__name__)
+            return _err(503, "store")
+        return jsonify({"ok": True, "tenant": tenant, **counts})
 
     def admin_json() -> dict[str, Any] | Response:
         raw = read_body(cfg.max_body_bytes)

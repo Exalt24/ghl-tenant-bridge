@@ -20,6 +20,11 @@ mock_provider "aws" {
   mock_resource "aws_ecs_cluster" {
     defaults = { arn = "arn:aws:ecs:us-east-1:123456789012:cluster/mock" }
   }
+
+  # The provider checks the shape of a user pool id (region, an underscore, then letters and digits), so the mocked pool gets one.
+  mock_resource "aws_cognito_user_pool" {
+    defaults = { id = "us-east-1_MockPool1" }
+  }
 }
 
 # The two execution roles get different, well-formed ARNs, so a task wired to the wrong role is visible to the assertions below.
@@ -74,11 +79,12 @@ override_resource {
 }
 
 variables {
-  vpc_id             = "vpc-0123456789abcdef0"
-  public_subnet_ids  = ["subnet-0aaaaaaaaaaaaaaa1", "subnet-0bbbbbbbbbbbbbbb2"]
-  private_subnet_ids = ["subnet-0ccccccccccccccc3", "subnet-0ddddddddddddddd4"]
-  image_tag          = "example"
-  certificate_arn    = "arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000"
+  vpc_id                = "vpc-0123456789abcdef0"
+  public_subnet_ids     = ["subnet-0aaaaaaaaaaaaaaa1", "subnet-0bbbbbbbbbbbbbbb2"]
+  private_subnet_ids    = ["subnet-0ccccccccccccccc3", "subnet-0ddddddddddddddd4"]
+  image_tag             = "example"
+  certificate_arn       = "arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000"
+  cognito_domain_prefix = "ghl-relay-example-signin"
 }
 
 run "database_is_private_encrypted_and_kept" {
@@ -444,4 +450,89 @@ run "a_zero_task_floor_is_refused" {
   }
 
   expect_failures = [var.web_min_count]
+}
+
+run "cognito_sign_in_is_a_public_code_flow_client_with_two_groups_and_a_hosted_domain" {
+  command = apply
+
+  assert {
+    condition     = aws_cognito_user_pool_client.spa.generate_secret == false
+    error_message = "the browser app's client must have no secret"
+  }
+  assert {
+    condition     = toset(aws_cognito_user_pool_client.spa.allowed_oauth_flows) == toset(["code"]) && aws_cognito_user_pool_client.spa.allowed_oauth_flows_user_pool_client == true
+    error_message = "the client must use the authorization code flow only (no implicit flow)"
+  }
+  assert {
+    condition     = length(setintersection(toset(aws_cognito_user_pool_client.spa.explicit_auth_flows), toset(["ALLOW_USER_PASSWORD_AUTH", "ALLOW_ADMIN_USER_PASSWORD_AUTH", "ALLOW_CUSTOM_AUTH"]))) == 0
+    error_message = "the browser client must not allow a password flow that hands the password to the page"
+  }
+  assert {
+    condition     = !contains(aws_cognito_user_pool_client.spa.write_attributes, "custom:tenant") && contains(aws_cognito_user_pool_client.spa.read_attributes, "custom:tenant")
+    error_message = "a person must not be able to write their own tenant, and the ID token must carry it"
+  }
+  assert {
+    condition     = aws_cognito_user_pool.relay.admin_create_user_config[0].allow_admin_create_user_only == true
+    error_message = "nobody may sign themselves up for the pool"
+  }
+  assert {
+    condition     = aws_cognito_user_group.admin.name == "admin" && aws_cognito_user_group.member.name == "member" && aws_cognito_user_group.admin.precedence < aws_cognito_user_group.member.precedence
+    error_message = "the pool needs an admin group that outranks a member group"
+  }
+  assert {
+    condition     = aws_cognito_user_pool_domain.relay.domain == var.cognito_domain_prefix && aws_cognito_user_pool_domain.relay.user_pool_id == aws_cognito_user_pool.relay.id
+    error_message = "the hosted sign-in domain must belong to this pool"
+  }
+}
+
+run "the_web_task_gets_the_pool_and_client_ids_and_the_worker_gets_nothing_of_cognito" {
+  command = apply
+
+  assert {
+    condition = alltrue([
+      for e in jsondecode(aws_ecs_task_definition.web.container_definitions)[0].environment :
+      e.value == (e.name == "RELAY_COGNITO_USER_POOL_ID" ? aws_cognito_user_pool.relay.id : e.name == "RELAY_COGNITO_APP_CLIENT_ID" ? aws_cognito_user_pool_client.spa.id : e.name == "RELAY_AUTH_COGNITO" ? "1" : e.value)
+    ])
+    error_message = "the web task's Cognito settings must come from this stack's own pool and client"
+  }
+  assert {
+    condition = length([
+      for e in jsondecode(aws_ecs_task_definition.web.container_definitions)[0].environment : e.name
+      if contains(["RELAY_AUTH_COGNITO", "RELAY_COGNITO_USER_POOL_ID", "RELAY_COGNITO_APP_CLIENT_ID"], e.name)
+    ]) == 3
+    error_message = "the web task must receive the switch, the pool id and the app client id"
+  }
+  assert {
+    condition = length([
+      for e in jsondecode(aws_ecs_task_definition.worker.container_definitions)[0].environment : e.name
+      if startswith(e.name, "RELAY_COGNITO") || e.name == "RELAY_AUTH_COGNITO"
+    ]) == 0
+    error_message = "the worker never answers a person and must not receive the Cognito settings"
+  }
+  assert {
+    condition = alltrue([
+      for e in jsondecode(aws_ecs_task_definition.web.container_definitions)[0].environment : e.name != "RELAY_COGNITO_JWKS_URL"
+    ])
+    error_message = "the emulator key address must never reach a deployed task"
+  }
+}
+
+run "a_hosted_domain_prefix_with_a_reserved_word_is_refused" {
+  command = plan
+
+  variables {
+    cognito_domain_prefix = "my-cognito-app"
+  }
+
+  expect_failures = [var.cognito_domain_prefix]
+}
+
+run "a_plain_http_callback_is_refused_except_on_localhost" {
+  command = plan
+
+  variables {
+    cognito_callback_urls = ["http://app.example.com/callback"]
+  }
+
+  expect_failures = [var.cognito_callback_urls]
 }

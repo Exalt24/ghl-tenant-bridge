@@ -9,6 +9,8 @@ Guards, each with a test and a mutant:
   RELAY_ENV    dev | test | prod, unset means prod (fail closed). The Ed25519 test key override is honoured only when
                it is exactly `test`. SQLite is refused in prod unless the worker shares the container and the file
                sits on a path the operator says is a mounted volume; a separate `worker --once` service needs Postgres.
+  RELAY_AUTH_COGNITO  1 turns on Cognito sign-in for the human routes (it needs RELAY_COGNITO_USER_POOL_ID and RELAY_COGNITO_APP_CLIENT_ID); unset or 0
+               leaves every route exactly as it was. RELAY_COGNITO_JWKS_URL (a local emulator's key address) is refused in prod.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from typing import Any, Mapping
 from urllib.parse import urlparse
 
 from . import contacts, redact
+from .cognito import CLIENT_ID_RE, POOL_ID_RE, CognitoCfg
 from .fathom_hook import parse_secret
 from .ghl import GHL_ED25519_SPKI_B64
 from .sinks import registry
@@ -150,6 +153,8 @@ class Config:
     lease_min_s: float | None = None
     # How a phone with no country is read, by the send time contact check and by the history import (relay/contacts.py).
     default_region: str = "US"
+    # None means Cognito sign-in is off and the human routes answer only to the static admin token.
+    cognito: CognitoCfg | None = None
 
     def tenant_for_location(self, location_id: Any) -> str | None:
         return self.locations.get(location_id) if isinstance(location_id, str) else None
@@ -280,6 +285,26 @@ def _parse_pulls(env: Mapping[str, str], raw: Any, tname: str, live: bool) -> di
             timeout_s=_positive(p, "timeout_s", 30.0, where), extra=extra,
         )
     return out
+
+
+def _parse_cognito(env: Mapping[str, str], relay_env: str, live: bool) -> CognitoCfg | None:
+    switch = env.get("RELAY_AUTH_COGNITO", "")
+    if switch not in ("", "0", "1"):
+        raise ConfigError("RELAY_AUTH_COGNITO must be 0 or 1")
+    if switch != "1":
+        return None
+    pool = env.get("RELAY_COGNITO_USER_POOL_ID", "")
+    client = env.get("RELAY_COGNITO_APP_CLIENT_ID", "")
+    if not POOL_ID_RE.match(pool):
+        raise ConfigError("RELAY_COGNITO_USER_POOL_ID must be a user pool id such as us-east-1_AbCdEfGhI")
+    if not CLIENT_ID_RE.match(client):
+        raise ConfigError("RELAY_COGNITO_APP_CLIENT_ID must be the app client id (lowercase letters and digits)")
+    jwks_url = env.get("RELAY_COGNITO_JWKS_URL") or None
+    if jwks_url:
+        if relay_env == "prod":
+            raise ConfigError("RELAY_COGNITO_JWKS_URL is for a local emulator and is refused in prod")
+        check_base_url(jwks_url, live, "RELAY_COGNITO_JWKS_URL")
+    return CognitoCfg(user_pool_id=pool, client_id=client, jwks_url=jwks_url)
 
 
 def load_config(environ: Mapping[str, str] | None = None, role: str = "web") -> Config:
@@ -424,6 +449,8 @@ def load_config(environ: Mapping[str, str] | None = None, role: str = "web") -> 
         if admin and admin in (ingest_token, previous):
             raise ConfigError("RELAY_ADMIN_TOKEN must differ from the ingest tokens")
 
+    cognito = _parse_cognito(env, relay_env, live) if role == "web" else None
+
     alert_env = raw.get("alert_webhook_env", "ALERT_WEBHOOK")
     alert_url = env.get(alert_env) or None if isinstance(alert_env, str) else None
     if alert_url:
@@ -454,6 +481,7 @@ def load_config(environ: Mapping[str, str] | None = None, role: str = "web") -> 
         ghl_webhook_max_body_bytes=ghl_cap,
         lease_min_s=lease_min_s,
         default_region=region,
+        cognito=cognito,
     )
     redact.register(*cfg.secret_values())
     return cfg

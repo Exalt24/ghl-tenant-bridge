@@ -48,3 +48,18 @@ output "relay_config_secret_arn" {
   description = "Put the relay's JSON config here with `aws secretsmanager put-secret-value`; Terraform leaves it alone afterwards."
   value       = aws_secretsmanager_secret.relay_config.arn
 }
+
+output "cognito_user_pool_id" {
+  description = "The user pool the relay verifies tokens against (the web task's RELAY_COGNITO_USER_POOL_ID). Invite people with `aws cognito-idp admin-create-user` and add them to the admin or member group."
+  value       = aws_cognito_user_pool.relay.id
+}
+
+output "cognito_app_client_id" {
+  description = "The browser app's client id (the web task's RELAY_COGNITO_APP_CLIENT_ID). It has no secret."
+  value       = aws_cognito_user_pool_client.spa.id
+}
+
+output "cognito_hosted_ui_base_url" {
+  description = "The hosted sign-in page. The authorize endpoint is <this>/oauth2/authorize with response_type=code and a PKCE code_challenge."
+  value       = "https://${aws_cognito_user_pool_domain.relay.domain}.auth.${var.aws_region}.amazoncognito.com"
+}
