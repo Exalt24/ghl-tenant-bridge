@@ -145,10 +145,17 @@ def main():
                 if not caught:
                     failures.append("%s: not caught by %s" % (name, script))
                 continue
-            tf(["init", "-backend=false", "-input=false"], dst, env)
-            res = tf(["test", "-no-color"], dst, env)
-            out = res.stdout + res.stderr
-            caught = res.returncode != 0 and ('run "%s"... fail' % run) in out
+            # A mutant that survives is run once more before it is called a survivor: a real survivor stays green on the second run too, and a transient
+            # failure of init or of the provider cache on a shared runner (seen once in CI on 2026-12-09, in a mutant that is caught on every other run) does not.
+            for attempt in (1, 2):
+                tf(["init", "-backend=false", "-input=false"], dst, env)
+                res = tf(["test", "-no-color"], dst, env)
+                out = res.stdout + res.stderr
+                caught = res.returncode != 0 and ('run "%s"... fail' % run) in out
+                if caught:
+                    break
+                if attempt == 1:
+                    print("%-45s not caught on the first run, running it once more (exit %d, last lines: %s)" % (name, res.returncode, " / ".join(out.strip().splitlines()[-3:])[:300]))
             print("%-45s %s" % (name, "caught by " + run if caught else "SURVIVED"))
             if not caught:
                 failures.append("%s: not caught by %s" % (name, run))
