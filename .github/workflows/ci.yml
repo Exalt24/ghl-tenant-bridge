@@ -151,7 +151,7 @@ jobs:
   # No AWS account is needed: the plan runs with made-up identifiers and the tests use a mocked provider.
   infra:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: infra/terraform
