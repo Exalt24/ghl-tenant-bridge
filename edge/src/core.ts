@@ -9,6 +9,7 @@
  *                       Still runs every 5 minutes as the sweeper: a row whose queue message was lost or ran out of retries is
  *                       found here, because D1 and not the queue holds the truth about a delivery.
  *   GET  /health        row counts by state, no payloads
+ *   GET /deliveries, GET /deliveries/:id, POST /deliveries/:id/replay, GET /replays/:id   admin API, bearer ADMIN_TOKEN (admin.ts, replay.ts)
  *
  * Two choices worth defending:
  *  - De-duplication lives in D1 (a PRIMARY KEY), not in KV. KV is eventually consistent, so two concurrent
@@ -17,8 +18,20 @@
  *    that carries only that header is a spoof of a retired scheme.
  */
 
+import { Hono } from "hono";
+import { mountAdmin } from "./admin.ts";
+
+/** What the replay workflow is started with. */
+export interface ReplayParams {
+  webhookId: string;
+}
+
 export interface Env {
   DB: D1Database;
+  /** Bearer token for the admin API. Set with `wrangler secret put`, never in a file. Unset means the admin API answers 401 to everyone. */
+  ADMIN_TOKEN?: string;
+  /** Optional on purpose: without the binding the replay routes answer 501 and nothing else changes. */
+  REPLAY_WORKFLOW?: Workflow<ReplayParams>;
   /** Optional on purpose: without the binding every row is delivered by the cron drain alone. */
   INBOX_QUEUE?: Queue<QueueBody>;
   /** Where verified events are forwarded. */
@@ -167,7 +180,7 @@ async function claim(env: Env, now: number, limit: number, onlyId: string | null
 }
 
 /** 4xx answers that describe the sink's state and not the event: auth, routing, timeout, rate limit. */
-const RETRYABLE_4XX = new Set([401, 403, 404, 408, 429]);
+export const RETRYABLE_4XX = new Set([401, 403, 404, 408, 429]);
 
 const backoffMs = (attempts: number): number => Math.min(60_000 * 2 ** attempts, 60 * 60_000);
 
@@ -255,15 +268,23 @@ async function health(env: Env): Promise<Response> {
   return json(200, { ok: true, inbox: Object.fromEntries(results.map((r) => [r.state, r.n])) });
 }
 
+/** The HTTP surface as a Hono app. The webhook handler is `ingest` untouched; /health, the admin API and replay are mounted beside it. */
+export function createApp(clock: () => number = Date.now): Hono<{ Bindings: Env }> {
+  const app = new Hono<{ Bindings: Env }>();
+  app.all("/webhooks/ghl", (c) =>
+    c.req.method === "POST" ? ingest(c.req.raw, c.env, clock()) : json(405, { error: "method-not-allowed" })
+  );
+  app.get("/health", (c) => health(c.env));
+  mountAdmin(app);
+  app.notFound(() => json(404, { error: "not-found" }));
+  return app;
+}
+
 export function createWorker(clock: () => number = Date.now) {
+  const app = createApp(clock);
   return {
     async fetch(req: Request, env: Env): Promise<Response> {
-      const url = new URL(req.url);
-      if (url.pathname === "/webhooks/ghl") {
-        return req.method === "POST" ? ingest(req, env, clock()) : json(405, { error: "method-not-allowed" });
-      }
-      if (url.pathname === "/health" && req.method === "GET") return health(env);
-      return json(404, { error: "not-found" });
+      return app.fetch(req, env);
     },
     async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
       await drain(env, clock());

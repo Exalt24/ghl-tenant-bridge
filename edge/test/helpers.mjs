@@ -11,6 +11,8 @@ export function openDb() {
   const stmt = (text, args = []) => ({
     bind: (...a) => stmt(text, a),
     all: async () => ({ results: sql.prepare(text).all(...args) }),
+    // D1's raw() answers rows as arrays of values; Drizzle's D1 driver reads column selects through it.
+    raw: async () => sql.prepare(text).all(...args).map((r) => Object.values(r)),
     first: async () => sql.prepare(text).get(...args) ?? null,
     run: async () => ({ meta: { changes: Number(sql.prepare(text).run(...args).changes) } }),
     _run: () => sql.prepare(text).run(...args),
@@ -78,6 +80,19 @@ export const count = (db, where = "1=1") => db.raw.prepare(`SELECT COUNT(*) AS n
 export function fakeQueue(failWith = null) {
   const sent = [];
   return { sent, send: async (body) => { if (failWith) throw failWith; sent.push(body); }, sendBatch: async (list) => { for (const m of list) sent.push(m.body); } };
+}
+
+/** A Workflows binding that records create() and answers get().status() from a table of instance statuses. */
+export function fakeWorkflow(statuses = {}) {
+  const created = [];
+  return {
+    created,
+    create: async (opts) => { created.push(opts); return { id: opts.id }; },
+    get: async (id) => {
+      if (!(id in statuses)) throw new Error("instance.not_found");
+      return { id, status: async () => statuses[id] };
+    },
+  };
 }
 
 /** A MessageBatch shaped like Cloudflare's: each message records its own ack() and retry({delaySeconds}). */

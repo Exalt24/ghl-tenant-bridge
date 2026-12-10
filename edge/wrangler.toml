@@ -29,9 +29,16 @@ max_batch_timeout = 5
 max_retries = 5
 dead_letter_queue = "ghl-forward-dlq"
 
+# Replay of a dead row: POST /deliveries/:id/replay starts one instance of this Workflow, GET /replays/:instanceId reads it.
+# The class is exported from src/worker.ts. No setup command is needed beyond `wrangler deploy`.
+[[workflows]]
+name = "ghl-replay"
+binding = "REPLAY_WORKFLOW"
+class_name = "ReplayWorkflow"
+
 [vars]
 # Where verified events are forwarded. Replace with your own endpoint.
 SINK_URL = "https://example.invalid/ghl-events"
 
-# SECRET, set with `wrangler secret put SINK_TOKEN`, never written here.
+# SECRETS, set with `wrangler secret put SINK_TOKEN` and `wrangler secret put ADMIN_TOKEN` (the bearer token for the admin API), never written here.
 # ENVIRONMENT and TEST_PUBLIC_KEY_B64 are test-only and must never appear in this file (a test asserts it).
