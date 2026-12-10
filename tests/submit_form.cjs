@@ -1,3 +1,4 @@
+// LIFESPAN: permanent
 // Fills in and submits a published HighLevel form in a headless browser, the way a visitor would.
 //
 //   node tests/submit_form.cjs <form url> <first name> <last name> <email> <phone> [screenshot.png]

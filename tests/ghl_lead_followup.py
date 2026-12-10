@@ -1,3 +1,4 @@
+# LIFESPAN: permanent
 """Lead follow-up in HighLevel (docs/lead-followup.md): the read back of one lead and the checks over a saved run.
 
 Nothing in this file touches the network by itself. tests/lead_followup_live.py reads the sandbox through it and
@@ -5,7 +6,7 @@ saves one run file per scenario; tests/ghl_lead_followup.test.py reads those sav
 
 A run is a plain dict (saved as JSON):
 
-  scenario, ran_at, location_id, pipeline, wait_seconds, read_back_at
+  scenario, ran_at, location_id, pipeline, wait_seconds, measured_wait_seconds, read_back_at
   contacts       [{email, id, dnd, tags}]
   stop           None, or {kind: reply|booking|dnd|tag, at, email}
   opportunities  [{id, name, status, stage, pipeline, email, created_at}]
@@ -23,6 +24,8 @@ REMINDER_MARK = "checking in"
 FIRST_TASK_MARK = "call new lead"
 # the reminder has this long, after the welcome email, to fire before a zero is trusted
 READ_BACK_MARGIN_SECONDS = 90
+# when the same run measured the wait on a control lead, a shorter margin is enough
+MEASURED_MARGIN_SECONDS = 30
 
 
 def parse_time(text):
@@ -119,12 +122,15 @@ def check_run(run):
                 problems.append("%s: %d reminder(s) went out after the %s stop" % (email, len(late), stop["kind"]))
             if reminders and want.get("reminders", 0) == 0:
                 problems.append("%s: %d reminder(s) exist for a lead that stopped, expected 0" % (email, len(reminders)))
-            # a zero only counts when the reminder had time to fire
+            # a zero only counts when the reminder had time to fire: the wait the control lead measured in the
+            # same run when there is one, else the wait that was set, plus a margin
             first = min((parse_time(m["at"]) for m in welcome), default=None)
             seen = run.get("read_back_at")
-            if first and seen and parse_time(seen) < first + timedelta(seconds=run.get("wait_seconds", 0) + READ_BACK_MARGIN_SECONDS):
-                problems.append("%s: read back %s after the welcome email, before the %ss reminder wait plus %ss had passed"
-                                % (email, int((parse_time(seen) - first).total_seconds()), run.get("wait_seconds", 0), READ_BACK_MARGIN_SECONDS))
+            measured = run.get("measured_wait_seconds")
+            need = (measured + MEASURED_MARGIN_SECONDS) if measured else (run.get("wait_seconds", 0) + READ_BACK_MARGIN_SECONDS)
+            if first and seen and parse_time(seen) < first + timedelta(seconds=need):
+                problems.append("%s: read back %s seconds after the welcome email, before the reminder wait could have ended (%s needed)"
+                                % (email, int((parse_time(seen) - first).total_seconds()), need))
         else:
             if len(reminders) != want.get("reminders", 1):
                 problems.append("%s: %d reminders, expected %d (the control must show the reminder does fire)"

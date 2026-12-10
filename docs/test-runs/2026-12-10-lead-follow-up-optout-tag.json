@@ -1,0 +1,101 @@
+{
+ "contacts": [
+  {
+   "dnd": null,
+   "email": "finn.tagged0110@example.com",
+   "id": "4adnLK6rahApkXvVkecy",
+   "tags": [
+    "do-not-contact",
+    "followup-started",
+    "followup-stopped",
+    "test-enquiry"
+   ]
+  }
+ ],
+ "events": [
+  {
+   "at": "2026-12-10T01:10:35.395Z",
+   "what": "submit the contact is created with the tag test-enquiry: upsert on finn.tagged0110@example.com (new=True, contact 4adnLK6rahApkXvVkecy), then tag test-enquiry"
+  },
+  {
+   "at": "2026-12-10T01:10:43.352Z",
+   "what": "follow-up email read back at 2026-12-10T01:10:38.607Z"
+  },
+  {
+   "at": "2026-12-10T01:10:49.986Z",
+   "what": "tag do-not-contact added"
+  }
+ ],
+ "expect": {
+  "*": {
+   "opportunities": 1,
+   "reminders": 0,
+   "tasks": 1,
+   "welcome": 1
+  }
+ },
+ "location_id": "1VrYtmTq0g67GfzDixqN",
+ "measured_wait_seconds": 121,
+ "messages": [
+  {
+   "at": "2026-12-10T01:10:36.853Z",
+   "body": "Opportunity created",
+   "direction": "outbound",
+   "email": "finn.tagged0110@example.com",
+   "role": "other",
+   "status": null,
+   "subject": "",
+   "type": "TYPE_ACTIVITY_OPPORTUNITY"
+  },
+  {
+   "at": "2026-12-10T01:10:38.607Z",
+   "body": "Hi Finn, thanks for getting in touch. We have your enquiry and someone on the team will call you within one working day. If you would rather book a time yoursel",
+   "direction": "outbound",
+   "email": "finn.tagged0110@example.com",
+   "role": "welcome",
+   "status": "failed",
+   "subject": "Thanks for your enquiry, Finn",
+   "type": "TYPE_EMAIL"
+  }
+ ],
+ "not_run": [
+  "The published form was not submitted by the script: it ends in a Cloudflare 'Verify you are human' check, which a script must not click. The runs start the same steps through the contact tag trigger.",
+  "No real email or text left the sandbox: email sending is blocked for sandbox agencies, so each follow-up shows as failed in the message log.",
+  "The reply is a message posted to the conversations API, not a mail from a mail server. No phone system, no call was made.",
+  "The reminder wait was 120 seconds in this copy of the workflow (the shipped value is 2 days)."
+ ],
+ "notes": [
+  "A lead is tagged do-not-contact during the wait: no reminder follows."
+ ],
+ "opportunities": [
+  {
+   "created_at": "2026-12-10T01:10:36.623Z",
+   "email": "finn.tagged0110@example.com",
+   "id": "rYtZstDhIuUHoBzrGrb3",
+   "name": "Enquiry Finn Tagged0110",
+   "pipeline": "N36fXdPJatf68zFUd0ZB",
+   "stage": "New enquiry",
+   "status": "open"
+  }
+ ],
+ "pipeline": "N36fXdPJatf68zFUd0ZB",
+ "ran_at": "2026-12-10T01:10:30.523Z",
+ "read_back_at": "2026-12-10T01:13:56.158Z",
+ "scenario": "optout-tag",
+ "stop": {
+  "at": "2026-12-10T01:10:48.913Z",
+  "email": "finn.tagged0110@example.com",
+  "kind": "tag"
+ },
+ "tasks": [
+  {
+   "assigned_to": "bmr6rgPt1QofTI3PDGqY",
+   "completed": false,
+   "created_at": null,
+   "email": "finn.tagged0110@example.com",
+   "id": "SCqgdv14Biabtct5HwFu",
+   "title": "Call new lead: Finn Tagged0110"
+  }
+ ],
+ "wait_seconds": 120
+}

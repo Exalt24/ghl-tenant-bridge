@@ -1,0 +1,105 @@
+{
+ "contacts": [
+  {
+   "dnd": null,
+   "email": "ava.normal0110@example.com",
+   "id": "aOP7jOIYMuUbHzdBRC5u",
+   "tags": [
+    "followup-started",
+    "test-enquiry"
+   ]
+  }
+ ],
+ "events": [
+  {
+   "at": "2026-12-10T01:10:31.309Z",
+   "what": "submit the contact is created with the tag test-enquiry: upsert on ava.normal0110@example.com (new=True, contact aOP7jOIYMuUbHzdBRC5u), then tag test-enquiry"
+  },
+  {
+   "at": "2026-12-10T01:10:40.276Z",
+   "what": "follow-up email read back at 2026-12-10T01:10:34.523Z"
+  },
+  {
+   "at": "2026-12-10T01:12:41.173Z",
+   "what": "reminder read back at 2026-12-10T01:12:36.455Z, 121 seconds after the follow-up email (the wait step is set to 120)"
+  }
+ ],
+ "expect": {
+  "*": {
+   "opportunities": 1,
+   "reminders": 1,
+   "tasks": 1,
+   "welcome": 1
+  }
+ },
+ "location_id": "1VrYtmTq0g67GfzDixqN",
+ "measured_wait_seconds": 121,
+ "messages": [
+  {
+   "at": "2026-12-10T01:10:32.899Z",
+   "body": "Opportunity created",
+   "direction": "outbound",
+   "email": "ava.normal0110@example.com",
+   "role": "other",
+   "status": null,
+   "subject": "",
+   "type": "TYPE_ACTIVITY_OPPORTUNITY"
+  },
+  {
+   "at": "2026-12-10T01:10:34.523Z",
+   "body": "Hi Ava, thanks for getting in touch. We have your enquiry and someone on the team will call you within one working day. If you would rather book a time yourself",
+   "direction": "outbound",
+   "email": "ava.normal0110@example.com",
+   "role": "welcome",
+   "status": "failed",
+   "subject": "Thanks for your enquiry, Ava",
+   "type": "TYPE_EMAIL"
+  },
+  {
+   "at": "2026-12-10T01:12:36.455Z",
+   "body": "Hi Ava, a quick note to check in on your enquiry. If you would like a call, reply to this email with a time that suits you or book one from our calendar.   ",
+   "direction": "outbound",
+   "email": "ava.normal0110@example.com",
+   "role": "reminder",
+   "status": "failed",
+   "subject": "Checking in on your enquiry, Ava",
+   "type": "TYPE_EMAIL"
+  }
+ ],
+ "not_run": [
+  "The published form was not submitted by the script: it ends in a Cloudflare 'Verify you are human' check, which a script must not click. The runs start the same steps through the contact tag trigger.",
+  "No real email or text left the sandbox: email sending is blocked for sandbox agencies, so each follow-up shows as failed in the message log.",
+  "The reply is a message posted to the conversations API, not a mail from a mail server. No phone system, no call was made.",
+  "The reminder wait was 120 seconds in this copy of the workflow (the shipped value is 2 days)."
+ ],
+ "notes": [
+  "A normal lead: one opportunity, one task, one follow-up email, then one reminder after the wait."
+ ],
+ "opportunities": [
+  {
+   "created_at": "2026-12-10T01:10:32.279Z",
+   "email": "ava.normal0110@example.com",
+   "id": "0eAWG5P1UYAzpvdhmnUu",
+   "name": "Enquiry Ava Normal0110",
+   "pipeline": "N36fXdPJatf68zFUd0ZB",
+   "stage": "New enquiry",
+   "status": "open"
+  }
+ ],
+ "pipeline": "N36fXdPJatf68zFUd0ZB",
+ "ran_at": "2026-12-10T01:10:30.523Z",
+ "read_back_at": "2026-12-10T01:13:44.593Z",
+ "scenario": "normal",
+ "stop": null,
+ "tasks": [
+  {
+   "assigned_to": "bmr6rgPt1QofTI3PDGqY",
+   "completed": false,
+   "created_at": null,
+   "email": "ava.normal0110@example.com",
+   "id": "T8V1kZv4w836LixP4yVh",
+   "title": "Call new lead: Ava Normal0110"
+  }
+ ],
+ "wait_seconds": 120
+}

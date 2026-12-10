@@ -20,6 +20,8 @@ MUTANTS = [
     ("the reminder phrase no longer matches", 'REMINDER_MARK = "checking in"', 'REMINDER_MARK = "no such phrase"'),
     ("the first-contact task phrase no longer matches", 'FIRST_TASK_MARK = "call new lead"', 'FIRST_TASK_MARK = "no such phrase"'),
     ("the read back needs no time after the wait", "READ_BACK_MARGIN_SECONDS = 90", "READ_BACK_MARGIN_SECONDS = -100000"),
+    ("the measured wait needs no margin", "MEASURED_MARGIN_SECONDS = 30", "MEASURED_MARGIN_SECONDS = -100000"),
+    ("the measured wait is ignored", "need = (measured + MEASURED_MARGIN_SECONDS) if measured else", "need = (measured + MEASURED_MARGIN_SECONDS) if False else"),
     ("an inbound message is classified by its words", '    if direction == "inbound":\n        return "inbound"\n', "    pass\n"),
     ("a run with no contacts is accepted", "    if not emails:\n", "    if False:\n"),
     ("two contacts on one email are not noticed", "    if len(set(emails)) != len(emails):", "    if False:"),

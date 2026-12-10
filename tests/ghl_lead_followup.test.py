@@ -1,3 +1,4 @@
+# LIFESPAN: permanent
 """Offline test for tests/ghl_lead_followup.py: the checks over a saved lead follow-up run.
 
 It reads the run files that tests/lead_followup_live.py saved under docs/test-runs/ (real sandbox read backs) and
@@ -126,6 +127,12 @@ for n in ["reply", "booked", "optout-dnd", "optout-tag"]:
 r = copy.deepcopy(load("reply"))
 r["read_back_at"] = [m for m in r["messages"] if m["role"] == "welcome"][0]["at"]
 fails("a zero read before the wait could have ended does not count", r, "before the")
+
+r = copy.deepcopy(load("reply"))
+r.pop("measured_wait_seconds")
+fails("with no measured wait the set wait plus its margin is what a zero must outlast", r, "needed")
+
+check("a saved stopped run records the wait its control lead measured", all(load(n).get("measured_wait_seconds", 0) > 60 for n in ["reply", "booked", "optout-dnd", "optout-tag"]))
 
 r = copy.deepcopy(normal)
 r["contacts"] = []

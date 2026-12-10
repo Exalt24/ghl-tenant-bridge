@@ -1,0 +1,110 @@
+{
+ "contacts": [
+  {
+   "dnd": null,
+   "email": "cara.replies0110@example.com",
+   "id": "z5OAUYtEuuqu6SKZD7jw",
+   "tags": [
+    "followup-started",
+    "followup-stopped",
+    "test-enquiry"
+   ]
+  }
+ ],
+ "events": [
+  {
+   "at": "2026-12-10T01:10:32.979Z",
+   "what": "submit the contact is created with the tag test-enquiry: upsert on cara.replies0110@example.com (new=True, contact z5OAUYtEuuqu6SKZD7jw), then tag test-enquiry"
+  },
+  {
+   "at": "2026-12-10T01:10:41.508Z",
+   "what": "follow-up email read back at 2026-12-10T01:10:36.188Z"
+  },
+  {
+   "at": "2026-12-10T01:10:47.103Z",
+   "what": "inbound email reply posted to the conversation (conversations API, no real mail)"
+  }
+ ],
+ "expect": {
+  "*": {
+   "opportunities": 1,
+   "reminders": 0,
+   "tasks": 1,
+   "welcome": 1
+  }
+ },
+ "location_id": "1VrYtmTq0g67GfzDixqN",
+ "measured_wait_seconds": 121,
+ "messages": [
+  {
+   "at": "2026-12-10T01:10:34.543Z",
+   "body": "Opportunity created",
+   "direction": "outbound",
+   "email": "cara.replies0110@example.com",
+   "role": "other",
+   "status": null,
+   "subject": "",
+   "type": "TYPE_ACTIVITY_OPPORTUNITY"
+  },
+  {
+   "at": "2026-12-10T01:10:36.188Z",
+   "body": "Hi Cara, thanks for getting in touch. We have your enquiry and someone on the team will call you within one working day. If you would rather book a time yoursel",
+   "direction": "outbound",
+   "email": "cara.replies0110@example.com",
+   "role": "welcome",
+   "status": "failed",
+   "subject": "Thanks for your enquiry, Cara",
+   "type": "TYPE_EMAIL"
+  },
+  {
+   "at": "2026-12-10T01:10:46.713Z",
+   "body": "",
+   "direction": "inbound",
+   "email": "cara.replies0110@example.com",
+   "role": "inbound",
+   "status": null,
+   "subject": "Re: Thanks for your enquiry, Cara",
+   "type": "TYPE_EMAIL"
+  }
+ ],
+ "not_run": [
+  "The published form was not submitted by the script: it ends in a Cloudflare 'Verify you are human' check, which a script must not click. The runs start the same steps through the contact tag trigger.",
+  "No real email or text left the sandbox: email sending is blocked for sandbox agencies, so each follow-up shows as failed in the message log.",
+  "The reply is a message posted to the conversations API, not a mail from a mail server. No phone system, no call was made.",
+  "The reminder wait was 120 seconds in this copy of the workflow (the shipped value is 2 days)."
+ ],
+ "notes": [
+  "A lead replies during the wait: no reminder follows."
+ ],
+ "opportunities": [
+  {
+   "created_at": "2026-12-10T01:10:33.793Z",
+   "email": "cara.replies0110@example.com",
+   "id": "SNf5njYmdtS9Yk7g84op",
+   "name": "Enquiry Cara Replies0110",
+   "pipeline": "N36fXdPJatf68zFUd0ZB",
+   "stage": "New enquiry",
+   "status": "open"
+  }
+ ],
+ "pipeline": "N36fXdPJatf68zFUd0ZB",
+ "ran_at": "2026-12-10T01:10:30.523Z",
+ "read_back_at": "2026-12-10T01:13:47.626Z",
+ "scenario": "reply",
+ "stop": {
+  "at": "2026-12-10T01:10:46.297Z",
+  "email": "cara.replies0110@example.com",
+  "kind": "reply"
+ },
+ "tasks": [
+  {
+   "assigned_to": "bmr6rgPt1QofTI3PDGqY",
+   "completed": false,
+   "created_at": null,
+   "email": "cara.replies0110@example.com",
+   "id": "SAoooke3vaACNVX2vAyO",
+   "title": "Call new lead: Cara Replies0110"
+  }
+ ],
+ "wait_seconds": 120
+}

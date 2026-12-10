@@ -23,6 +23,7 @@ run "geo live (31 checks)"       node tests/geo.test.mjs
 run "outbox logic (56 checks)"   node tests/outbox.test.mjs
 run "ghl setup offline (53 checks)" python tests/ghl_setup.test.py
 run "ghl voice ai offline (54 checks)" python tests/ghl_voice_ai.test.py
+run "ghl lead follow-up offline (51 checks)" python tests/ghl_lead_followup.test.py
 printf "%-38s " "published keys"
 python tests/verify_public_keys.py >/dev/null 2>&1; rc=$?
 if [ $rc -eq 0 ]; then echo PASS; elif [ $rc -eq 2 ]; then echo "SKIP (no scraped keys file: set GHL_PUBLISHED_KEYS_JSON)"; else echo FAIL; fail=1; fi

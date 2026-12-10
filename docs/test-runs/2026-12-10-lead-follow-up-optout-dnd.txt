@@ -1,0 +1,26 @@
+Lead follow-up run: optout-dnd
+Read back at 2026-12-10T01:13:50.690Z in the HighLevel developer sandbox, location 1VrYtmTq0g67GfzDixqN, pipeline N36fXdPJatf68zFUd0ZB.
+Reminder wait in the workflow: 120 seconds.
+
+A lead is switched to Do Not Disturb during the wait: no reminder follows.
+
+2026-12-10T01:10:34.609Z  submit the contact is created with the tag test-enquiry: upsert on eve.dnd0110@example.com (new=True, contact qkzixOyMNsQVL9bkvl4k), then tag test-enquiry
+2026-12-10T01:10:42.744Z  follow-up email read back at 2026-12-10T01:10:37.831Z
+2026-12-10T01:10:48.913Z  contact switched to Do Not Disturb (dnd true)
+
+Contacts:
+  eve.dnd0110@example.com  id=qkzixOyMNsQVL9bkvl4k  dnd=True  tags=followup-started,followup-stopped,test-enquiry
+Opportunities (1):
+  eve.dnd0110@example.com  Enquiry Eve Dnd0110  stage=New enquiry  status=open  created=2026-12-10T01:10:35.612Z
+Tasks (1):
+  eve.dnd0110@example.com  Call new lead: Eve Dnd0110  assigned=bmr6rgPt1QofTI3PDGqY  completed=False
+Messages (2):
+  2026-12-10T01:10:36.046Z  eve.dnd0110@example.com  outbound  other  None  
+  2026-12-10T01:10:37.831Z  eve.dnd0110@example.com  outbound  welcome  failed  Thanks for your enquiry, Eve
+
+Stop: dnd at 2026-12-10T01:10:48.538Z for eve.dnd0110@example.com
+Checks: PASS
+Not run: The published form was not submitted by the script: it ends in a Cloudflare 'Verify you are human' check, which a script must not click. The runs start the same steps through the contact tag trigger.
+Not run: No real email or text left the sandbox: email sending is blocked for sandbox agencies, so each follow-up shows as failed in the message log.
+Not run: The reply is a message posted to the conversations API, not a mail from a mail server. No phone system, no call was made.
+Not run: The reminder wait was 120 seconds in this copy of the workflow (the shipped value is 2 days).

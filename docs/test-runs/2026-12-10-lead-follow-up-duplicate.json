@@ -1,0 +1,113 @@
+{
+ "contacts": [
+  {
+   "dnd": null,
+   "email": "ben.twice0110@example.com",
+   "id": "SYkdIYvzgWnIAYlopaJw",
+   "tags": [
+    "followup-started",
+    "test-enquiry"
+   ]
+  }
+ ],
+ "events": [
+  {
+   "at": "2026-12-10T01:10:32.133Z",
+   "what": "submit the contact is created with the tag test-enquiry: upsert on ben.twice0110@example.com (new=True, contact SYkdIYvzgWnIAYlopaJw), then tag test-enquiry"
+  },
+  {
+   "at": "2026-12-10T01:10:40.876Z",
+   "what": "follow-up email read back at 2026-12-10T01:10:35.570Z"
+  },
+  {
+   "at": "2026-12-10T01:10:45.976Z",
+   "what": "submit again, while the first is still in the reminder wait: upsert on ben.twice0110@example.com (new=False, contact SYkdIYvzgWnIAYlopaJw), then tag test-enquiry"
+  },
+  {
+   "at": "2026-12-10T01:12:41.822Z",
+   "what": "reminder read back at 2026-12-10T01:12:37.806Z, 122 seconds after the follow-up email (the wait step is set to 120)"
+  },
+  {
+   "at": "2026-12-10T01:12:44.584Z",
+   "what": "submit a third time, after the reminder: upsert on ben.twice0110@example.com (new=False, contact SYkdIYvzgWnIAYlopaJw), then tag test-enquiry"
+  }
+ ],
+ "expect": {
+  "*": {
+   "opportunities": 1,
+   "reminders": 1,
+   "tasks": 1,
+   "welcome": 1
+  }
+ },
+ "location_id": "1VrYtmTq0g67GfzDixqN",
+ "measured_wait_seconds": 121,
+ "messages": [
+  {
+   "at": "2026-12-10T01:10:33.742Z",
+   "body": "Opportunity created",
+   "direction": "outbound",
+   "email": "ben.twice0110@example.com",
+   "role": "other",
+   "status": null,
+   "subject": "",
+   "type": "TYPE_ACTIVITY_OPPORTUNITY"
+  },
+  {
+   "at": "2026-12-10T01:10:35.570Z",
+   "body": "Hi Ben, thanks for getting in touch. We have your enquiry and someone on the team will call you within one working day. If you would rather book a time yourself",
+   "direction": "outbound",
+   "email": "ben.twice0110@example.com",
+   "role": "welcome",
+   "status": "failed",
+   "subject": "Thanks for your enquiry, Ben",
+   "type": "TYPE_EMAIL"
+  },
+  {
+   "at": "2026-12-10T01:12:37.806Z",
+   "body": "Hi Ben, a quick note to check in on your enquiry. If you would like a call, reply to this email with a time that suits you or book one from our calendar.   ",
+   "direction": "outbound",
+   "email": "ben.twice0110@example.com",
+   "role": "reminder",
+   "status": "failed",
+   "subject": "Checking in on your enquiry, Ben",
+   "type": "TYPE_EMAIL"
+  }
+ ],
+ "not_run": [
+  "The published form was not submitted by the script: it ends in a Cloudflare 'Verify you are human' check, which a script must not click. The runs start the same steps through the contact tag trigger.",
+  "No real email or text left the sandbox: email sending is blocked for sandbox agencies, so each follow-up shows as failed in the message log.",
+  "The reply is a message posted to the conversations API, not a mail from a mail server. No phone system, no call was made.",
+  "The reminder wait was 120 seconds in this copy of the workflow (the shipped value is 2 days)."
+ ],
+ "notes": [
+  "The same email submits three times (the second while the first waits, the third after the reminder): still one contact, one opportunity, one task, one follow-up and one reminder."
+ ],
+ "opportunities": [
+  {
+   "created_at": "2026-12-10T01:10:33.201Z",
+   "email": "ben.twice0110@example.com",
+   "id": "DC4QR7mOLhbMJSbdxs1q",
+   "name": "Enquiry Ben Twice0110",
+   "pipeline": "N36fXdPJatf68zFUd0ZB",
+   "stage": "New enquiry",
+   "status": "open"
+  }
+ ],
+ "pipeline": "N36fXdPJatf68zFUd0ZB",
+ "ran_at": "2026-12-10T01:10:30.523Z",
+ "read_back_at": "2026-12-10T01:13:46.121Z",
+ "scenario": "duplicate",
+ "stop": null,
+ "tasks": [
+  {
+   "assigned_to": "bmr6rgPt1QofTI3PDGqY",
+   "completed": false,
+   "created_at": null,
+   "email": "ben.twice0110@example.com",
+   "id": "SK6uWp7CPbTGqL9e5wnJ",
+   "title": "Call new lead: Ben Twice0110"
+  }
+ ],
+ "wait_seconds": 120
+}

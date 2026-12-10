@@ -55,6 +55,7 @@ class Lead:
         self.stop = None
         self.welcome_seen = None
         self.appointment_id = None
+        self.reminder_seen = None
 
     def log(self, what):
         self.events.append({"at": iso(now()), "what": what})
@@ -112,6 +113,13 @@ def messages(c, lead):
 def welcome_at(c, lead):
     for m in messages(c, lead):
         if m["role"] == "welcome":
+            return m["at"]
+    return None
+
+
+def reminder_at(c, lead):
+    for m in messages(c, lead):
+        if m["role"] == "reminder":
             return m["at"]
     return None
 
@@ -183,9 +191,9 @@ def stage_names(c):
     return out
 
 
-def collect(c, scenario, leads, stages, started, notes, not_run, expect):
+def collect(c, scenario, leads, stages, started, notes, not_run, expect, measured):
     run = {"scenario": scenario, "ran_at": iso(started), "location_id": LOC, "pipeline": PIPELINE_ID,
-           "wait_seconds": WAIT_SECONDS, "read_back_at": None, "contacts": [], "stop": None, "opportunities": [],
+           "wait_seconds": WAIT_SECONDS, "measured_wait_seconds": measured, "read_back_at": None, "contacts": [], "stop": None, "opportunities": [],
            "tasks": [], "messages": [], "expect": expect, "events": [], "notes": notes, "not_run": not_run}
     for lead in leads:
         if lead.stop:
@@ -247,15 +255,19 @@ def main():
     book(c, k)
     opt_out_dnd(c, d)
     opt_out_tag(c, t)
+    # the reminder wait runs longer than its setting when six leads are in it at once, so the runs wait for
+    # the control leads' reminders by reading the message log, never by a fixed time
+    for lead in (a, b):
+        lead.reminder_seen = wait_for(c, lead, lambda lead=lead: reminder_at(c, lead), 600, "the reminder of " + lead.email)
+        gap = (lf.parse_time(lead.reminder_seen) - lf.parse_time(lead.welcome_seen)).total_seconds() if lead.reminder_seen else None
+        lead.log("reminder read back at %s, %s seconds after the follow-up email (the wait step is set to %d)" % (lead.reminder_seen, int(gap) if gap else "?", WAIT_SECONDS))
     # the third submit comes after the reminder has gone, so the "already started" check is what answers it
-    first = min(lf.parse_time(x.welcome_seen) for x in leads if x.welcome_seen)
-    ready = first + timedelta(seconds=WAIT_SECONDS + 150)
-    while now() < ready:
-        time.sleep(4)
     resubmit(c, b, "a third time, after the reminder")
-    ready = now() + timedelta(seconds=45)
+    ready = now() + timedelta(seconds=60)
     while now() < ready:
         time.sleep(4)
+    # the wait as the control lead measured it, which the stopped leads' zero is judged against
+    measured = int((lf.parse_time(a.reminder_seen) - lf.parse_time(a.welcome_seen)).total_seconds())
     saved = []
     specs = [
         (a, "A normal lead: one opportunity, one task, one follow-up email, then one reminder after the wait.",
@@ -268,7 +280,7 @@ def main():
         (t, "A lead is tagged do-not-contact during the wait: no reminder follows.", {"*": {"opportunities": 1, "tasks": 1, "welcome": 1, "reminders": 0}}),
     ]
     for lead, note, expect in specs:
-        run = collect(c, lead.scenario, [lead], stages, started, [note], COMMON_NOT_RUN, expect)
+        run = collect(c, lead.scenario, [lead], stages, started, [note], COMMON_NOT_RUN, expect, measured)
         problems = lf.check_run(run)
         stem = save(run)
         saved.append(stem)

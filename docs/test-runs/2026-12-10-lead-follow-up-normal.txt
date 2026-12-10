@@ -1,0 +1,27 @@
+Lead follow-up run: normal
+Read back at 2026-12-10T01:13:44.593Z in the HighLevel developer sandbox, location 1VrYtmTq0g67GfzDixqN, pipeline N36fXdPJatf68zFUd0ZB.
+Reminder wait in the workflow: 120 seconds.
+
+A normal lead: one opportunity, one task, one follow-up email, then one reminder after the wait.
+
+2026-12-10T01:10:31.309Z  submit the contact is created with the tag test-enquiry: upsert on ava.normal0110@example.com (new=True, contact aOP7jOIYMuUbHzdBRC5u), then tag test-enquiry
+2026-12-10T01:10:40.276Z  follow-up email read back at 2026-12-10T01:10:34.523Z
+2026-12-10T01:12:41.173Z  reminder read back at 2026-12-10T01:12:36.455Z, 121 seconds after the follow-up email (the wait step is set to 120)
+
+Contacts:
+  ava.normal0110@example.com  id=aOP7jOIYMuUbHzdBRC5u  dnd=None  tags=followup-started,test-enquiry
+Opportunities (1):
+  ava.normal0110@example.com  Enquiry Ava Normal0110  stage=New enquiry  status=open  created=2026-12-10T01:10:32.279Z
+Tasks (1):
+  ava.normal0110@example.com  Call new lead: Ava Normal0110  assigned=bmr6rgPt1QofTI3PDGqY  completed=False
+Messages (3):
+  2026-12-10T01:10:32.899Z  ava.normal0110@example.com  outbound  other  None  
+  2026-12-10T01:10:34.523Z  ava.normal0110@example.com  outbound  welcome  failed  Thanks for your enquiry, Ava
+  2026-12-10T01:12:36.455Z  ava.normal0110@example.com  outbound  reminder  failed  Checking in on your enquiry, Ava
+
+Stop: none
+Checks: PASS
+Not run: The published form was not submitted by the script: it ends in a Cloudflare 'Verify you are human' check, which a script must not click. The runs start the same steps through the contact tag trigger.
+Not run: No real email or text left the sandbox: email sending is blocked for sandbox agencies, so each follow-up shows as failed in the message log.
+Not run: The reply is a message posted to the conversations API, not a mail from a mail server. No phone system, no call was made.
+Not run: The reminder wait was 120 seconds in this copy of the workflow (the shipped value is 2 days).

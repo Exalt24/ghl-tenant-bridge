@@ -33,6 +33,10 @@ jobs:
         run: |
           python tests/ghl_voice_ai.test.py
           python tests/ghl_voice_ai_mutants.py
+      - name: Lead follow-up checks over the saved sandbox runs (no token)
+        run: |
+          python tests/ghl_lead_followup.test.py
+          python tests/ghl_lead_followup_mutants.py
 
   # The SMS bridge, on stand-in servers for the gateway and HighLevel: no phone, no token, no network beyond localhost.
   sms-provider:
