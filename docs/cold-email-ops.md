@@ -2,7 +2,7 @@
 
 The `outbound/` package is a set of command line tools for the work behind a cold email program run in Instantly.ai: cleaning a lead list, checking addresses with a verification vendor, uploading in batches, checking the sending domain's DNS, planning inbox warmup, writing the weekly report and routing interested replies into HighLevel.
 
-It is built and tested against stand-in servers written from the vendor documentation. It has not been run against a real Instantly, MillionVerifier, NeverBounce, ZeroBounce or HighLevel account, so no campaign, inbox, reply rate or booked meeting in this document comes from a real program. Every number below comes from a test run or a generated sample in this repository, with its date.
+It is built and tested against stand-in servers written from the vendor documentation. The commands have not been run against a real Instantly, MillionVerifier, NeverBounce, ZeroBounce or HighLevel account, so no reply rate or booked meeting in this document comes from a real program. The one exception is a hand run test campaign in the Instantly web app on a free trial, described under A test campaign in Instantly. Every other number below comes from a test run or a generated sample in this repository, with its date.
 
 Status 2026-12-13: the tests, the stand-in servers and the mutation check all run offline, and the whole check takes under two minutes on one machine. Nothing here needs an account to run.
 
@@ -277,6 +277,14 @@ TOTAL                                           1200    5000    4.2%   23.3%    
 Booked leads are the opportunities Instantly counted in the period. Rates are per contacted lead.
 ```
 
+## A test campaign in Instantly
+
+On 2026-12-13 I ran one test campaign by hand in the Instantly web app on its free 14 day trial, which takes no card. One Gmail inbox was connected with an app password, three of my own addresses were imported as leads with Instantly's own verification switched on, a one step sequence was written in the editor, the sending schedule was set and the campaign was launched. The Activity log lists the email sent from the connected inbox to one of my addresses, and the same message is in that inbox's sent folder.
+
+![The Instantly Activity log of the test campaign, with the recipient address blurred](instantly-test-campaign.png)
+
+The run covers connecting an inbox, importing and verifying leads, writing a sequence, setting the schedule, launching and reading the send in the log. Warmup stayed off, the three addresses are mine, and the `outbound` commands were not pointed at this account: they work from the vendor documentation and the stand-in servers above.
+
 ## Tests
 
 Measured 2026-12-13 on one Windows machine with Python 3.13.14: 822 tests pass in 14.3 seconds with `python -m pytest -q` from `outbound/`, and 101 of 101 mutants are caught by `python tests/mutants.py` in 104 seconds (four at a time).
@@ -289,7 +297,7 @@ Measured 2026-12-13 on one Windows machine with Python 3.13.14: 822 tests pass i
 
 ## Limits
 
-- Not run against a real Instantly, MillionVerifier, NeverBounce, ZeroBounce or HighLevel account. The calls are written from the vendor pages and checked against stand-ins that follow the same pages; what a real account does that the pages do not say is not known.
+- The commands were not run against a real Instantly, MillionVerifier, NeverBounce, ZeroBounce or HighLevel account; only the one hand run test campaign above touched a real Instantly account. The calls are written from the vendor pages and checked against stand-ins that follow the same pages; what a real account does that the pages do not say is not known.
 - The bulk file APIs of the three verification vendors are not built. Single address calls are capped at 200 addresses a run.
 - NeverBounce has no credits call here (its answer shape is not on the pages read).
 - Instantly: campaign creation, sequences and the inbox account endpoints are not built. The weekly report uses opportunities as its booked count.

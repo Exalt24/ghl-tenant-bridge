@@ -2,7 +2,7 @@
 
 Command line tools for the work behind a cold email program in Instantly.ai: list hygiene, address verification, batch upload, DNS and warmup checks, the weekly report and reply routing into HighLevel. Python standard library only, built and tested against stand-in servers written from the vendor documentation.
 
-The full guide, with every command, the verdict mappings, the sources with their read date and a measured run, is [docs/cold-email-ops.md](../docs/cold-email-ops.md). It has not been run against a real Instantly, MillionVerifier, NeverBounce, ZeroBounce or HighLevel account, and no campaign result appears anywhere in it.
+The full guide, with every command, the verdict mappings, the sources with their read date and a measured run, is [docs/cold-email-ops.md](../docs/cold-email-ops.md). The commands have not been run against a real Instantly, MillionVerifier, NeverBounce, ZeroBounce or HighLevel account. The one hand run test campaign in the guide went through the Instantly web app on a free trial, to my own inboxes, and carries no reply rate.
 
 ## Tools
 
