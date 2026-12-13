@@ -285,6 +285,14 @@ On 2026-12-13 I ran one test campaign by hand in the Instantly web app on its fr
 
 The run covers connecting an inbox, importing and verifying leads, writing a sequence, setting the schedule, launching and reading the send in the log. Warmup stayed off, the three addresses are mine, and the `outbound` commands were not pointed at this account: they work from the vendor documentation and the stand-in servers above.
 
+## A sample sequence in Instantly
+
+The same trial account holds a second campaign, never launched and with no leads, that carries a sample three step sequence written in the Instantly editor. Step 1 has two subject lines on the same body so one change is tested at a time: "Who answers new enquiries at {{companyName}}?" and "Quick question about enquiries at {{companyName}}". Step 2 goes out after 3 days and adds one detail, the reply goes out in the business's own voice and anything it cannot answer goes to a person. Step 3 goes out after 4 more days, says it is the last note and asks for one word back. Each step uses the first name and company name variables, and the follow ups keep the subject of step 1.
+
+![The Instantly editor with the two subject lines of step 1, a 3 day wait and step 2 below](instantly-sample-sequence.png)
+
+The offer in the copy is a stand-in example. No lead was added to this campaign, so which subject line wins is not measured.
+
 ## Tests
 
 Measured 2026-12-13 on one Windows machine with Python 3.13.14: 822 tests pass in 14.3 seconds with `python -m pytest -q` from `outbound/`, and 101 of 101 mutants are caught by `python tests/mutants.py` in 104 seconds (four at a time).
