@@ -39,11 +39,15 @@ EDGE = RELAY.parent / "edge"
 
 
 def edge_counts() -> int | None:
-    """Mutants in edge/test/mutants.mjs (one array row each, starting `  ["`), or None when this checkout has no edge package."""
+    """Mutants in edge/test/mutants.mjs, or None when this checkout has no edge package.
+
+    A mutant is one array row starting `["` at two spaces (the core.ts list) or four spaces (the per-file lists inside MORE). A group header in MORE
+    also starts `  ["file.ts", TESTS, [` but ends with an opening bracket, so a row that ends with `[` is a header and is not counted."""
     path = EDGE / "test" / "mutants.mjs"
     if not path.exists():
         return None
-    return sum(1 for line in path.read_text(encoding="utf-8").splitlines() if line.startswith('  ["'))
+    return sum(1 for line in path.read_text(encoding="utf-8").splitlines()
+               if re.match(r'^ {2,4}\["', line) and not line.rstrip().endswith("["))
 
 
 def edge_claimed(text: str | None = None) -> int | None:
