@@ -279,11 +279,11 @@ Booked leads are the opportunities Instantly counted in the period. Rates are pe
 
 ## A test campaign in Instantly
 
-On 2026-12-13 I ran one test campaign by hand in the Instantly web app on its free 14 day trial, which takes no card. One Gmail inbox was connected with an app password, three of my own addresses were imported as leads with Instantly's own verification switched on, a one step sequence was written in the editor, the sending schedule was set and the campaign was launched. The Activity log lists the email sent from the connected inbox to one of my addresses, and the same message is in that inbox's sent folder.
+On 2026-12-13 I ran one test campaign by hand in the Instantly web app on its free 14 day trial, which takes no card. One Gmail inbox was connected with an app password, three of my own addresses were imported as leads with Instantly's own verification switched on, a one step sequence was written in the editor, the sending schedule was set and the campaign was launched. The Activity log lists two emails sent from the connected inbox to two of my addresses, and I paused the campaign after those two. The same message is in the inbox's sent folder.
 
-![The Instantly Activity log of the test campaign, with the recipient address blurred](instantly-test-campaign.png)
+![The Instantly analytics page of the test campaign, paused, with two emails sent and the recipient addresses blurred](instantly-test-campaign.png)
 
-The run covers connecting an inbox, importing and verifying leads, writing a sequence, setting the schedule, launching and reading the send in the log. Warmup stayed off, the three addresses are mine, and the `outbound` commands were not pointed at this account: they work from the vendor documentation and the stand-in servers above.
+The run covers connecting an inbox, importing and verifying leads, writing a sequence, setting the schedule, launching, pausing and reading the sends in the log. Warmup stayed off, the three addresses are mine, and the `outbound` commands were not pointed at this account: they work from the vendor documentation and the stand-in servers above.
 
 ## A sample sequence in Instantly
 
