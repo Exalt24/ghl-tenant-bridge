@@ -61,6 +61,7 @@ Source: [HighLevel Webhook Integration Guide](https://marketplace.gohighlevel.co
 | `graphql/` | Hasura GraphQL Engine over the PostGIS schema, with a per-organisation permission rule and a smoke test against real containers. See [graphql/README.md](graphql/README.md). |
 | `sms-provider/` | Sends HighLevel custom provider texts through an Android SMS gateway, with a signature check. One real text on 2026-11-10. See [docs/sms-through-a-gateway.md](docs/sms-through-a-gateway.md). |
 | `docs/lead-followup.md` | A HighLevel lead follow-up (opportunity, task, email, reminder that stops on a reply, a booking or an opt out) with its handover and limits, plus `tests/lead_followup_live.py`, the checker `tests/ghl_lead_followup.py` and six saved runs in `docs/test-runs/`. |
+| `docs/voice-vendor-comparison.md` | A build or buy memo for an AI call line across several brands: Vapi, Retell, HighLevel Voice AI and a SIP build on Twilio, with each price read from the vendor's page on 2026-12-13, a 9,000 minute example and a payback case. |
 | `docs/` | `INTEGRATION_CONTRACT.md` and `DEMO_PORTABILITY.md`. |
 
 ---
