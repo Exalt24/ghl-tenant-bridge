@@ -1,0 +1,169 @@
+"""Shared fixtures.
+
+Every stand-in is used through a fixture that runs a POSITIVE CONTROL first: a valid request, built here with plain urllib and none of the package's code,
+must be accepted before any test may rely on a refusal. Without it a broken request would pass for a successful refusal.
+"""
+
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.parse
+import urllib.request
+
+import pytest
+
+from outbound import redact
+
+from .fakes._base import FakeClock
+from .fakes.highlevel import LOCATION, PIPELINE, STAGE, TOKEN, FakeHighLevel
+from .fakes.instantly import KEY as INSTANTLY_KEY
+from .fakes.instantly import FakeInstantly
+from .fakes.verifiers import MV_KEY, NB_KEY, ZB_KEY, FakeMillionVerifier, FakeNeverBounce, FakeZeroBounce
+
+
+def raw_get(url: str, headers: dict[str, str] | None = None) -> tuple[int, dict]:
+    req = urllib.request.Request(url, headers=headers or {})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as res:
+            return res.status, json.loads(res.read())
+    except urllib.error.HTTPError as err:
+        return err.code, json.loads(err.read() or b"{}")
+
+
+def raw_post(url: str, body: dict, headers: dict[str, str] | None = None) -> tuple[int, dict]:
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST", headers={"Content-Type": "application/json", **(headers or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as res:
+            return res.status, json.loads(res.read())
+    except urllib.error.HTTPError as err:
+        return err.code, json.loads(err.read() or b"{}")
+
+
+@pytest.fixture(autouse=True)
+def _clean_redaction():
+    redact.forget_all()
+    yield
+    redact.forget_all()
+
+
+@pytest.fixture
+def clock() -> FakeClock:
+    return FakeClock()
+
+
+def _session(cls):
+    server = cls().start()
+    yield server
+    server.stop()
+
+
+@pytest.fixture(scope="session")
+def _mv_server():
+    yield from _session(FakeMillionVerifier)
+
+
+@pytest.fixture(scope="session")
+def _nb_server():
+    yield from _session(FakeNeverBounce)
+
+
+@pytest.fixture(scope="session")
+def _zb_server():
+    yield from _session(FakeZeroBounce)
+
+
+@pytest.fixture(scope="session")
+def _instantly_server():
+    yield from _session(FakeInstantly)
+
+
+@pytest.fixture(scope="session")
+def _ghl_server():
+    yield from _session(FakeHighLevel)
+
+
+def _ready(server, control):
+    server.reset()
+    control(server)
+    server.reset()
+    return server
+
+
+@pytest.fixture
+def mv(_mv_server):
+    def control(s):
+        status, body = raw_get(f"{s.base}/api/v3/?" + urllib.parse.urlencode({"api": MV_KEY, "email": "control@example.com", "timeout": 10}))
+        assert status == 200 and body["result"] == "ok" and body["error"] == "", "positive control failed: the MillionVerifier stand-in rejects a valid request"
+        status, body = raw_get(f"{s.base}/api/v3/?" + urllib.parse.urlencode({"api": "wrong", "email": "control@example.com"}))
+        assert body.get("error") == "invalid_api_key", "positive control failed: the MillionVerifier stand-in accepts a wrong key"
+
+    return _ready(_mv_server, control)
+
+
+@pytest.fixture
+def nb(_nb_server):
+    def control(s):
+        status, body = raw_get(f"{s.base}/v4.2/single/check?" + urllib.parse.urlencode({"key": NB_KEY, "email": "a+b@example.com"}))
+        assert status == 200 and body["status"] == "success" and body["result"] == "valid", "positive control failed: the NeverBounce stand-in rejects a valid request"
+        status, body = raw_get(f"{s.base}/v4.2/single/check?" + urllib.parse.urlencode({"key": "wrong", "email": "a@example.com"}))
+        assert body["status"] == "auth_failure", "positive control failed: the NeverBounce stand-in accepts a wrong key"
+
+    return _ready(_nb_server, control)
+
+
+@pytest.fixture
+def zb(_zb_server):
+    def control(s):
+        status, body = raw_get(f"{s.base}/v2/validate?" + urllib.parse.urlencode({"api_key": ZB_KEY, "email": "valid@example.com", "ip_address": ""}))
+        assert status == 200 and body["status"] == "valid" and body["address"] == "valid@example.com", "positive control failed: the ZeroBounce stand-in rejects a valid request"
+        status, body = raw_get(f"{s.base}/v2/validate?" + urllib.parse.urlencode({"api_key": "wrong", "email": "valid@example.com"}))
+        assert "error" in body, "positive control failed: the ZeroBounce stand-in accepts a wrong key"
+
+    return _ready(_zb_server, control)
+
+
+@pytest.fixture
+def instantly_fake(_instantly_server):
+    def control(s):
+        headers = {"Authorization": f"Bearer {INSTANTLY_KEY}"}
+        status, body = raw_post(f"{s.base}/api/v2/leads/add", {"campaign_id": "c1", "leads": [{"email": "control@example.com"}], "idempotency_key": "control"}, headers)
+        assert status == 200 and body["leads_uploaded"] == 1 and body["created_leads"][0]["email"] == "control@example.com", "positive control failed: the Instantly stand-in rejects a valid upload"
+        status, body = raw_post(f"{s.base}/api/v2/leads/add", {"campaign_id": "c1", "leads": [{"email": "control@example.com"}]}, {"Authorization": "Bearer nope"})
+        assert status == 401, "positive control failed: the Instantly stand-in accepts a wrong key"
+
+    return _ready(_instantly_server, control)
+
+
+@pytest.fixture
+def ghl_fake(_ghl_server):
+    def control(s):
+        headers = {"Authorization": f"Bearer {TOKEN}", "Version": "v3"}
+        status, body = raw_post(f"{s.base}/contacts/upsert", {"locationId": LOCATION, "email": "control@example.com"}, headers)
+        assert status == 201 and body["new"] is True, "positive control failed: the HighLevel stand-in rejects a valid upsert"
+        cid = body["contact"]["id"]
+        status, body = raw_post(f"{s.base}/opportunities/", {"pipelineId": PIPELINE, "locationId": LOCATION, "name": "control", "status": "open", "contactId": cid}, headers)
+        assert status == 201 and body["opportunity"]["id"], "positive control failed: the HighLevel stand-in rejects a valid opportunity"
+        status, body = raw_post(f"{s.base}/opportunities/", {"pipelineId": PIPELINE, "locationId": LOCATION, "name": "control", "status": "open", "contactId": cid}, headers)
+        assert status == 400 and body["code"] == "OPPORTUNITY_NO_DUPLICATE", "positive control failed: the HighLevel stand-in allows a second opportunity"
+        status, _ = raw_post(f"{s.base}/contacts/upsert", {"locationId": LOCATION, "email": "x@example.com"}, {"Authorization": f"Bearer {TOKEN}"})
+        assert status == 401, "positive control failed: the HighLevel stand-in accepts a request with no Version header"
+
+    return _ready(_ghl_server, control)
+
+
+ENV = {
+    "MV_KEY": MV_KEY,
+    "NB_KEY": NB_KEY,
+    "ZB_KEY": ZB_KEY,
+    "INSTANTLY_KEY": INSTANTLY_KEY,
+    "GHL_TOKEN": TOKEN,
+    "GHL_LOCATION": LOCATION,
+    "GHL_PIPELINE": PIPELINE,
+    "GHL_STAGE": STAGE,
+}
+
+
+@pytest.fixture
+def env() -> dict[str, str]:
+    return dict(ENV)

@@ -1,0 +1,298 @@
+# Cold email operations toolkit
+
+The `outbound/` package is a set of command line tools for the work behind a cold email program run in Instantly.ai: cleaning a lead list, checking addresses with a verification vendor, uploading in batches, checking the sending domain's DNS, planning inbox warmup, writing the weekly report and routing interested replies into HighLevel.
+
+It is built and tested against stand-in servers written from the vendor documentation. It has not been run against a real Instantly, MillionVerifier, NeverBounce, ZeroBounce or HighLevel account, so no campaign, inbox, reply rate or booked meeting in this document comes from a real program. Every number below comes from a test run or a generated sample in this repository, with its date.
+
+Status 2026-12-13: the tests, the stand-in servers and the mutation check all run offline, and the whole check takes under two minutes on one machine. Nothing here needs an account to run.
+
+## What each tool does
+
+| Tool | Command | What it does |
+|---|---|---|
+| List hygiene | `clean` | Normalises addresses, then drops empty cells, syntax failures, role accounts, disposable domains, suppressed addresses and duplicates, and writes a count per reason |
+| Verification | `verify` | Runs a short list through MillionVerifier, NeverBounce or ZeroBounce and writes one of four verdicts per address |
+| Upload | `upload` | Creates an Instantly lead list or adds leads to a campaign in batches of up to 1000 with an idempotency key per batch |
+| DNS check | `dns-check` | SPF (one record, strict ending, under 10 lookups), DKIM selector with a key, DMARC with a policy and rua, MX |
+| Warmup plan | `warmup` | A day by day ramp per inbox that never goes above a stated daily limit |
+| Weekly report | `report` | Sends, bounce rate, reply rate and booked leads per campaign, as text and CSV, with an alert above 2 percent bounce |
+| Reply triage | `triage` | Classifies replies, sends interested ones to HighLevel as a contact and an opportunity, writes unsubscribes to the suppression list, once per reply id |
+
+## Setup and tests
+
+From the repository root:
+
+```
+cd outbound
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+.venv\Scripts\python -m pytest -q
+.venv\Scripts\python tests/mutants.py
+```
+
+The package uses only the Python standard library. `pytest` is the one development dependency. `dnspython` is needed only for `dns-check --server`, which asks a real name server.
+
+## Commands
+
+Every command runs from `outbound/`. A key is never given on the command line or written in a file: the JSON config (`examples/config.example.json`) names the environment variable that holds each key, a config that contains a literal `api_key`, `token`, `secret` or `password` is refused whole, and a key that was read is masked in every log line and never appears in an error message. A base URL that is not this machine needs `OUTBOUND_LIVE=1` and https, so a stand-in address left in a config cannot be mistaken for a real one.
+
+### clean
+
+```
+python -m outbound clean sample/leads_2000.csv sample/clean.csv --suppression sample/suppression.txt --dropped sample/dropped.csv --report-csv sample/report.csv
+```
+
+Reads a CSV with an `email`, `e-mail` or `email address` column (or `--email-column`), keeps the other columns as they are, and writes the kept rows, the dropped rows with their row number and reason, and a count per reason. The checks run in a fixed order, so a row has one reason: empty, syntax, role account, disposable domain, suppressed, duplicate. A duplicate is the same mailbox under another spelling: the key is the lower case address with a `+tag` removed, so `Jane+promo@Acme.com` repeats `jane@acme.com`, and the first row is the one kept. Gmail dot folding is off unless the config turns it on, because on other providers `a.b@` and `ab@` are different people. The role list and the disposable domain list are configurable in the `hygiene` section of the config. The same cleaner works on a Google Sheets grid through `clean_grid` in `outbound/hygiene.py` (header row, then rows, short rows padded).
+
+The suppression file holds one address or `@domain` per line. `triage` writes unsubscribes to it and `clean` reads it, so one file is the memory of who said no.
+
+### verify
+
+```
+python -m outbound --config examples/config.example.json verify sample/clean.csv sample/verified.csv
+```
+
+The `verifier` section of the config names the vendor (`millionverifier`, `neverbounce` or `zerobounce`) and the environment variable that holds its key. All three clients share one interface and return one of four verdicts:
+
+| Verdict | Meaning |
+|---|---|
+| valid | safe to send to |
+| invalid | do not send: no such mailbox, a trap, a complainer or a throwaway |
+| risky | deliverable with a known problem (catch all domain, role address, full mailbox): a small separate segment at most |
+| unknown | the vendor could not tell: try again later, never treat as valid |
+
+A vendor word the client has no row for becomes `unknown` and is marked unmapped. These are the mappings, and a test fails when this document and the code disagree.
+
+MillionVerifier `result`:
+
+<!-- mapping:millionverifier -->
+| Vendor word | Verdict |
+|---|---|
+| `ok` | valid |
+| `catch_all` | risky |
+| `unknown` | unknown |
+| `invalid` | invalid |
+| `disposable` | invalid |
+
+NeverBounce `result`:
+
+<!-- mapping:neverbounce -->
+| Vendor word | Verdict |
+|---|---|
+| `valid` | valid |
+| `invalid` | invalid |
+| `disposable` | invalid |
+| `catchall` | risky |
+| `unknown` | unknown |
+
+ZeroBounce `status`:
+
+<!-- mapping:zerobounce -->
+| Vendor word | Verdict |
+|---|---|
+| `valid` | valid |
+| `invalid` | invalid |
+| `catch-all` | risky |
+| `unknown` | unknown |
+| `spamtrap` | invalid |
+| `abuse` | invalid |
+| `do_not_mail` | risky |
+
+ZeroBounce `status` plus `sub_status`, where the sub status moves the result off the status default (the verdict follows the vendor page's "What to do" column: Safe to email, Review, Avoid, Do not add, Delete from list):
+
+<!-- mapping:zerobounce-sub -->
+| Status | Sub status | Verdict |
+|---|---|---|
+| `valid` | `role_based_accept_all` | risky |
+| `invalid` | `mailbox_quota_exceeded` | risky |
+| `do_not_mail` | `disposable` | invalid |
+| `do_not_mail` | `mx_forward` | invalid |
+| `do_not_mail` | `global_suppression` | invalid |
+| `do_not_mail` | `toxic` | invalid |
+| `do_not_mail` | `role_based` | invalid |
+| `do_not_mail` | `role_based_catch_all` | invalid |
+| `do_not_mail` | `possible_trap` | risky |
+
+Limits and errors handled, from the vendor pages: MillionVerifier timeout is 2 to 60 seconds and a bad key comes back as `invalid_api_key`; NeverBounce returns errors inside a 200 as a `status` word (`auth_failure`, `throttle_triggered`, `temp_unavail`, `general_failure`, `bad_referrer`) and a `+` in an address must travel as `%2B`; ZeroBounce allows 80,000 requests in 10 seconds and blocks the key for one minute beyond that, so the client waits 60 seconds on a rate limit answer that names no time. An auth or credits error stops a batch at the first address. A wait longer than the cap (60 seconds) ends the call as `rate_limited` instead of sleeping.
+
+Single address calls suit a handful of addresses. NeverBounce says its single check must not be used on a whole list (the account can be locked), and all three vendors point lists to their bulk file APIs, which are not built here. `verify` therefore refuses a list over `single_call_cap` (200 by default) before it sends anything.
+
+### upload
+
+```
+python -m outbound --config examples/config.example.json upload sample/clean.csv --new-list "Q1 outreach" --batch-size 500
+python -m outbound --config examples/config.example.json upload sample/clean.csv --campaign-id <campaign id>
+```
+
+Calls `POST /api/v2/lead-lists` and `POST /api/v2/leads/add`. A batch holds at most 1000 leads and goes to a campaign or a list, never both. Each batch gets an `idempotency_key` built from its position and a hash of its addresses, so sending the same file again sends the same keys and the vendor stores nothing twice (the page says a key is permanent, so two different batches never share one). Columns the lead object does not allow go into `custom_variables`, since the schema accepts no other properties. A rejected batch is recorded with its error and the next batch still runs; a rejected key stops the run. The command prints one line per batch with the vendor's own counts (uploaded, duplicates, blocklist, invalid).
+
+### dns-check
+
+```
+python -m outbound dns-check send.example --records examples/zone_healthy.json
+python -m outbound dns-check send.example --records examples/zone_broken.json
+python -m outbound dns-check example.com --server 127.0.0.1:53 --selectors google,k1
+```
+
+`--records` reads a saved zone (a JSON object keyed `name|TYPE`), `--server` asks a name server. The rules are ported from the `hosting-lab/scripts/dns_check.py` check in my wordpress-elementor-lab repository and changed for a sending domain:
+
+| Code | Severity | Rule |
+|---|---|---|
+| `SPF_MISSING` | fail | no SPF record |
+| `SPF_MULTIPLE` | fail | more than one SPF record, so a receiver reads none |
+| `SPF_ENDS` | fail | the record ends in `+all`, `?all`, `all` or no `all` at all (a `redirect=` stands in for an ending) |
+| `SPF_LOOKUPS` | fail | more than 10 DNS lookups, counting `include`, `a`, `mx`, `ptr`, `exists` and `redirect` through nested includes (RFC 7208) |
+| `DKIM_MISSING`, `DKIM_NO_KEY` | fail | no key under any selector tried, or a record whose `p=` is empty |
+| `DMARC_MISSING`, `DMARC_MULTIPLE`, `DMARC_NO_POLICY` | fail | no record, two records, or no valid `p=` |
+| `DMARC_NO_RUA` | fail | no `rua=mailto:` address, so nobody receives the reports |
+| `DMARC_P_NONE` | warn | the policy only monitors |
+| `MX_MISSING`, `MX_NO_ADDRESS` | fail | no MX, or an MX target with no address |
+
+The exit code is 1 when any check fails and 0 otherwise.
+
+### warmup
+
+```
+python -m outbound warmup --days 10 --inboxes 3 --cap 40 --limit 50
+```
+
+A pure function (`warmup_schedule` in `outbound/warmup.py`): start at 5 a day, add 5 a day, hold at the cap, never above the stated daily limit per inbox. A start above the limit is refused rather than clamped. The 5, 10, 15, 20 shape is a common practice and a planning aid, not a vendor rule: no vendor page read for this package prints a ramp, and the one warmup page read (ZeroBounce) gives a volume rule of about 0.1 percent of a typical daily send. Set the numbers to what the sending platform allows.
+
+### report
+
+```
+python -m outbound report --analytics contracts/instantly/campaigns_analytics.doc.json --start 2026-12-07 --end 2026-12-13 --csv-out sample/weekly.csv
+python -m outbound --config examples/config.example.json report
+```
+
+With `--analytics` it reads a saved `GET /api/v2/campaigns/analytics` answer; without it, it calls the endpoint for the period (default: the last 7 days). Definitions, all from fields of that answer:
+
+| Column | Definition |
+|---|---|
+| sent | `emails_sent_count` |
+| contacted | `contacted_count`, leads whose sequence has started |
+| bounce rate | `bounced_count` / `contacted_count` |
+| reply rate | `reply_count_unique` / `contacted_count` |
+| booked leads | `total_opportunities`, a proxy: the answer has no field named for booked meetings |
+
+A rate with nothing contacted is shown as `n/a`, never as zero. The alert fires when a bounce rate is strictly above the threshold (2 percent by default, `--threshold` or `report.bounce_alert_pct` to change it) and also for a campaign status of Account Suspended, Accounts Unhealthy or Bounce Protect. The exit code is 1 when there is any alert.
+
+Why 2 percent: the one vendor page read for this report that states a figure (ZeroBounce, status codes) describes valid addresses as having "a very low bounce rate of under 2%", so a campaign above it is sending to a list that was not cleaned or from a domain that needs a look. It is a setting, not a rule from Instantly.
+
+The numbers in the sample run below come from the example answer printed on Instantly's documentation page, not from any campaign.
+
+### triage
+
+```
+python -m outbound --config examples/config.example.json triage --replies contracts/instantly/emails_list.doc.json
+python -m outbound --config examples/config.example.json triage --campaign-id <campaign id>
+```
+
+Reads received emails from the Unibox (`GET /api/v2/emails`, 20 requests a minute, so the client keeps its own window and follows `next_starting_after`) and classifies each reply by plain rules in this order: bounce (a mailer-daemon sender or a delivery failure subject), unsubscribe, out of office (the Instantly auto reply flag or the text), not interested, interested, then Instantly's own interest label, then review. Quoted text and our own footer are removed first, so a lead who answers "sounds good" under a message that says "reply unsubscribe" is not unsubscribed, and "not interested" is checked before "interested".
+
+An interested reply becomes a HighLevel contact (`POST /contacts/upsert`) and an opportunity (`POST /opportunities/`). The upsert never sends `tags`, because the HighLevel page says an upsert that matches replaces all of the contact's tags. A second opportunity for the same contact and pipeline is a 400 `OPPORTUNITY_NO_DUPLICATE` that carries the existing id, which the client reads as "already there". An unsubscribe goes to the suppression file that `clean` reads.
+
+The ledger (`routed.db`, SQLite) holds one row per reply id with a primary key, claimed by one conditional insert, so a reply is routed once: a rerun reports `already done`, and a reply that failed in the middle resumes from the contact it already made. Delivery is at least once with a stored outcome per reply, not exactly once, and one process at a time is supported (there is no cross process lock).
+
+## Where each call comes from
+
+Every vendor page below was read on 2026-12-13 with `Operations/tools/webread/webread.cjs` in a real browser. The fixtures that came from them are tagged `doc` (copied or derived from the page) or `ASSUMED` (the page does not say) in `outbound/contracts/<vendor>/SOURCE.md`. No fixture is `observed`: none came from a real account.
+
+| Call | Page |
+|---|---|
+| MillionVerifier single check and credits | https://developer.millionverifier.com/ |
+| NeverBounce single check | https://developers.neverbounce.com/reference/single-check |
+| NeverBounce errors, authentication, usage guidelines, account info | https://developers.neverbounce.com/reference/error-handling , https://developers.neverbounce.com/reference/authentication , https://developers.neverbounce.com/reference/usage-guidelines , https://developers.neverbounce.com/reference/account-info |
+| ZeroBounce validate | https://www.zerobounce.net/docs/email-validation-api-quickstart/v2-validate-emails |
+| ZeroBounce credits, status codes, warmup | https://www.zerobounce.net/docs/email-validation-api-quickstart/v2-credit-balance , https://www.zerobounce.net/docs/email-validation-api-quickstart/v2-credit-balance-response , https://www.zerobounce.net/docs/email-validation-api-quickstart/v2-status-codes , https://www.zerobounce.net/docs/frequently-asked-questions/email-warmup |
+| Instantly authorization and rate limit | https://developer.instantly.ai/getting-started/authorization , https://developer.instantly.ai/getting-started/rate-limit |
+| Instantly create lead list | https://developer.instantly.ai/api-reference/leadlist/create-lead-list.md |
+| Instantly add leads in bulk | https://developer.instantly.ai/api-reference/lead/add-leads-in-bulk-to-a-campaign-or-list.md |
+| Instantly campaign analytics | https://developer.instantly.ai/api-reference/campaign/get-campaigns-analytics.md |
+| Instantly Unibox emails | https://developer.instantly.ai/api-reference/email/list-email.md |
+| Instantly lead labels | https://developer.instantly.ai/api-reference/leadlabel/list-lead-label.md |
+| HighLevel upsert contact | https://marketplace.gohighlevel.com/docs/ghl/contacts/upsert-contact |
+| HighLevel create opportunity | https://marketplace.gohighlevel.com/docs/ghl/opportunities/create-opportunity |
+
+Items the pages do not state, and which the stand-ins therefore assume: the MillionVerifier result words other than the bulk status names and the wording of its errors other than `invalid_api_key`; the HTTP code and body of a ZeroBounce rate limit and of its errors; the body layout of the HighLevel duplicate opportunity answer (a top level `code` and `meta.existingId`); whether an Instantly Unibox `i_status` reads with the same meanings as `lt_interest_status`; the NeverBounce answer layout, since its response example is an interactive widget that was not saved. `outbound/contracts/*/SOURCE.md` lists each one.
+
+## Measured run on a generated 2,000 row list
+
+Measured 2026-12-13 on Windows with Python 3.13.14. The generator makes 2,000 invented rows with an exact number of each defect (every row has one defect), and the cleaner is run over them:
+
+```
+python tools/make_sample_list.py --out sample
+wrote 2000 rows to sample; injected defects: empty 15, syntax 60, role_account 50, disposable_domain 40, suppressed 50, duplicate 70
+
+python -m outbound clean sample/leads_2000.csv sample/clean.csv --suppression sample/suppression.txt --dropped sample/dropped.csv --report-csv sample/report.csv
+rows in         2000
+rows kept       1715
+rows dropped     285
+  empty                  15
+  syntax                 60
+  role_account           50
+  disposable_domain      40
+  suppressed             50
+  duplicate              70
+```
+
+The counts equal the injected defects reason by reason (a test asserts it for four seeds), and the clean file holds 1,715 rows. The run took 0.13 seconds.
+
+The other tools on the example inputs in this repository (2026-12-13):
+
+```
+python -m outbound dns-check send.example --records examples/zone_broken.json
+FAIL  SPF_LOOKUPS: the SPF record needs 11 DNS lookups, the limit is 10, so receivers return a permanent error
+FAIL  DKIM_MISSING: no DKIM key under any of the selectors tried: google, selector1, selector2, k1, default, s1, s2
+WARN  DMARC_P_NONE: the DMARC policy is p=none, which only monitors
+FAIL  DMARC_NO_RUA: the DMARC record has no rua=mailto: address, so no one receives the reports
+FAIL  MX_NO_ADDRESS: the MX target mx.send.example has no address
+send.example: 4 failure(s), 1 warning(s)
+
+python -m outbound warmup --days 10 --inboxes 3 --cap 40 --limit 50
+ day  per inbox  all inboxes
+   1          5           15
+   2         10           30
+   3         15           45
+   4         20           60
+   5         25           75
+   6         30           90
+   7         35          105
+   8         40          120
+   9         40          120
+  10         40          120
+ceiling 40 a day per inbox, reached on day 8
+
+python -m outbound report --analytics contracts/instantly/campaigns_analytics.doc.json --start 2026-12-07 --end 2026-12-13
+Weekly cold email report, 2026-12-07 to 2026-12-13
+
+BOUNCE ALERT My Test Campaign: 4.2% over the 2.0% threshold (50 of 1200 contacted)
+
+campaign                      status       contacted    sent  bounce   reply  booked
+------------------------------------------------------------------------------------
+My Test Campaign              Active            1200    5000    4.2%   23.3%      10
+------------------------------------------------------------------------------------
+TOTAL                                           1200    5000    4.2%   23.3%      10
+
+Booked leads are the opportunities Instantly counted in the period. Rates are per contacted lead.
+```
+
+## Tests
+
+Measured 2026-12-13 on one Windows machine with Python 3.13.14: 822 tests pass in 14.3 seconds with `python -m pytest -q` from `outbound/`, and 101 of 101 mutants are caught by `python tests/mutants.py` in 104 seconds (four at a time).
+
+- Each stand-in server (one per vendor, in `outbound/tests/fakes/`) is a real HTTP server on a free port, and every fixture that uses one runs a positive control first: a valid request built with plain `urllib` must be accepted, and a wrong key refused, before any test may rely on a refusal.
+- The cleaner has a seeded property test (150 seeds, rows with case, plus tag, bracket and role variations): no kept address is a duplicate, suppressed, disposable, a role account or malformed, every row is either kept or dropped with one reason, and cleaning the output again drops nothing.
+- The HTTP retry loop has a seeded property test against a model of the expected waits for any sequence of 429, 500 and success answers. Upload batching has one for batch bounds, order, and a rerun that stores nothing new. Routing has one with random faults and reruns: one contact and one opportunity per interested lead, nothing created twice.
+- `tests/mutants.py` copies the package, breaks one guard per mutant (role filter, dedupe, bounce threshold, suppression, idempotency, SPF lookup count, vendor mapping, batch cap, key masking, retry and rate limit handling and more) and requires the suite to go red for each. A mutant whose anchor text is gone fails the run as stale.
+- A docs test fails when the mapping tables above differ from the code, when a command in this document names a subcommand or option that does not exist, or when this document says a vendor integration is verified or in production.
+
+## Limits
+
+- Not run against a real Instantly, MillionVerifier, NeverBounce, ZeroBounce or HighLevel account. The calls are written from the vendor pages and checked against stand-ins that follow the same pages; what a real account does that the pages do not say is not known.
+- The bulk file APIs of the three verification vendors are not built. Single address calls are capped at 200 addresses a run.
+- NeverBounce has no credits call here (its answer shape is not on the pages read).
+- Instantly: campaign creation, sequences and the inbox account endpoints are not built. The weekly report uses opportunities as its booked count.
+- HighLevel: pipeline and stage ids come from environment variables named in the config, and tags are never written.
+- The ledger supports one process at a time.
+- The warmup ramp is a convention, not a vendor rule.

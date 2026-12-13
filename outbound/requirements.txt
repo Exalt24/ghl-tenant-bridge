@@ -1,0 +1,1 @@
+# Standard library only. dnspython is optional and is used only by `dns-check --server`.

@@ -1,0 +1,16 @@
+{
+  "send.example|TXT": ["\"v=spf1 include:a.example include:b.example include:c.example include:d.example include:e.example include:f.example include:g.example include:h.example include:i.example include:j.example include:k.example ~all\""],
+  "a.example|TXT": ["\"v=spf1 ip4:192.0.2.1 -all\""],
+  "b.example|TXT": ["\"v=spf1 ip4:192.0.2.2 -all\""],
+  "c.example|TXT": ["\"v=spf1 ip4:192.0.2.3 -all\""],
+  "d.example|TXT": ["\"v=spf1 ip4:192.0.2.4 -all\""],
+  "e.example|TXT": ["\"v=spf1 ip4:192.0.2.5 -all\""],
+  "f.example|TXT": ["\"v=spf1 ip4:192.0.2.6 -all\""],
+  "g.example|TXT": ["\"v=spf1 ip4:192.0.2.7 -all\""],
+  "h.example|TXT": ["\"v=spf1 ip4:192.0.2.8 -all\""],
+  "i.example|TXT": ["\"v=spf1 ip4:192.0.2.9 -all\""],
+  "j.example|TXT": ["\"v=spf1 ip4:192.0.2.10 -all\""],
+  "k.example|TXT": ["\"v=spf1 ip4:192.0.2.11 -all\""],
+  "_dmarc.send.example|TXT": ["\"v=DMARC1; p=none\""],
+  "send.example|MX": ["10 mx.send.example."]
+}

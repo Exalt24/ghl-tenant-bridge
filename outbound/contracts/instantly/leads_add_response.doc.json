@@ -1,0 +1,16 @@
+{
+  "status": "success",
+  "total_sent": 10,
+  "leads_uploaded": 7,
+  "in_blocklist": 1,
+  "blocklist_used": "01a26ce0-7212-7d0e-bcc9-7d5d987063c3",
+  "duplicated_leads": 0,
+  "skipped_count": 1,
+  "invalid_email_count": 1,
+  "incomplete_count": 1,
+  "duplicate_email_count": 0,
+  "remaining_in_plan": 9993,
+  "created_leads": [
+    {"id": "01a26ce0-7212-7d0e-bcc9-7d605e5f511e", "email": "test@example.com", "index": 0}
+  ]
+}

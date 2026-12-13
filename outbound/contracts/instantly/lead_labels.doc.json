@@ -1,0 +1,14 @@
+{
+  "items": [
+    {
+      "id": "01a26ce0-6b99-703c-b3c8-4806d609f622",
+      "timestamp_created": "2026-12-13T00:49:36.665Z",
+      "organization_id": "01a26ce0-6b99-703c-b3c8-480836c168ed",
+      "label": "Hot Lead",
+      "interest_status_label": "positive",
+      "interest_status": 1,
+      "description": "Used for marking high-priority leads",
+      "use_with_ai": false
+    }
+  ]
+}

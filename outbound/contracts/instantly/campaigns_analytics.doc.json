@@ -1,0 +1,25 @@
+[
+  {
+    "campaign_name": "My Test Campaign",
+    "campaign_id": "01a26ce0-b902-7c3f-9364-0e560873f1e2",
+    "campaign_status": 1,
+    "campaign_is_evergreen": true,
+    "leads_count": 1500,
+    "contacted_count": 1200,
+    "emails_sent_count": 5000,
+    "new_leads_contacted_count": 200,
+    "open_count": 800,
+    "open_count_unique": 750,
+    "reply_count": 300,
+    "reply_count_unique": 280,
+    "reply_count_automatic": 15,
+    "reply_count_automatic_unique": 12,
+    "link_click_count": 800,
+    "link_click_count_unique": 600,
+    "bounced_count": 50,
+    "unsubscribed_count": 20,
+    "completed_count": 1100,
+    "total_opportunities": 10,
+    "total_opportunity_value": 1000
+  }
+]

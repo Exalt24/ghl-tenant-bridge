@@ -1,0 +1,24 @@
+{
+  "items": [
+    {
+      "id": "01a26ce0-6b96-77dd-8197-e897915983c4",
+      "timestamp_created": "2026-12-13T00:49:36.662Z",
+      "timestamp_email": "2026-12-13T00:49:36.662Z",
+      "message_id": "<example123@mail.gmail.com>",
+      "subject": "Re: Your inquiry",
+      "from_address_email": "sender@example.com",
+      "to_address_email_list": "recipient@example.com",
+      "body": {"text": "This is a test email", "html": "This is a test email.<br/><br/>Second line."},
+      "campaign_id": "01a26ce0-6b96-77dd-8197-e899701ceb52",
+      "lead": "jondoe@example.com",
+      "eaccount": "eaccount-123",
+      "ue_type": 2,
+      "is_unread": 1,
+      "is_auto_reply": 0,
+      "ai_interest_value": 0.75,
+      "i_status": 1,
+      "thread_id": "01a26ce0-6b96-77dd-8197-e89d2282e426"
+    }
+  ],
+  "next_starting_after": "01a26ce0-b9db-7830-a8e3-52d5374e5570"
+}

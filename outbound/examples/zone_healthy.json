@@ -1,0 +1,8 @@
+{
+  "send.example|TXT": ["\"v=spf1 include:_spf.mail.example -all\""],
+  "_spf.mail.example|TXT": ["\"v=spf1 ip4:192.0.2.0/24 -all\""],
+  "google._domainkey.send.example|TXT": ["\"v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC\""],
+  "_dmarc.send.example|TXT": ["\"v=DMARC1; p=quarantine; rua=mailto:dmarc@send.example\""],
+  "send.example|MX": ["10 mx.send.example."],
+  "mx.send.example|A": ["192.0.2.10"]
+}

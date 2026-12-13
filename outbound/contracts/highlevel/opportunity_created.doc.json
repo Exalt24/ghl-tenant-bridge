@@ -1,0 +1,16 @@
+{
+  "opportunity": {
+    "id": "yWQobCRIhRguQtD2llvk",
+    "name": "New website build",
+    "monetaryValue": 500,
+    "pipelineId": "VDm7RPYC2GLUvdpKmBfC",
+    "pipelineStageId": "e93ba61a-53b3-45e7-985a-c7732dbcdb69",
+    "assignedTo": "zT46WSCPbudrq4zhWMk6",
+    "status": "open",
+    "source": "website",
+    "createdAt": "2026-05-01T10:30:00.000Z",
+    "updatedAt": "2026-05-01T10:30:00.000Z",
+    "contactId": "byMEV0NQinDhq8ZfiOi2",
+    "locationId": "ve9EPM428h8vShlRW1KT"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "address": "valid@example.com",
+  "status": "valid",
+  "sub_status": "",
+  "account": "valid",
+  "domain": "example.com",
+  "did_you_mean": "",
+  "domain_age_days": "9692",
+  "free_email": false,
+  "mx_found": "true",
+  "mx_record": "mx.example.com",
+  "smtp_provider": "example",
+  "firstname": "zero",
+  "lastname": "bounce",
+  "gender": "male",
+  "country": "United States",
+  "region": "Florida",
+  "city": "West Palm Beach",
+  "zipcode": "33401",
+  "processed_at": "2026-12-13 00:00:00.000"
+}

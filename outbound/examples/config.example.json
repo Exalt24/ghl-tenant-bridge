@@ -1,0 +1,18 @@
+{
+  "instantly": {"api_key_env": "INSTANTLY_API_KEY"},
+  "verifier": {"vendor": "zerobounce", "api_key_env": "ZEROBOUNCE_API_KEY", "single_call_cap": 200},
+  "highlevel": {
+    "token_env": "HIGHLEVEL_TOKEN",
+    "location_id_env": "HIGHLEVEL_LOCATION_ID",
+    "pipeline_id_env": "HIGHLEVEL_PIPELINE_ID",
+    "stage_id_env": "HIGHLEVEL_STAGE_ID"
+  },
+  "hygiene": {
+    "extra_role_accounts": ["ceo", "founder"],
+    "extra_disposable_domains": [],
+    "strip_plus": true,
+    "fold_gmail_dots": false
+  },
+  "report": {"bounce_alert_pct": 2.0},
+  "paths": {"suppression": "suppression.txt", "ledger": "routed.db"}
+}

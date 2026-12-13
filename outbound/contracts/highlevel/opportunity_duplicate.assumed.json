@@ -1,0 +1,5 @@
+{
+  "code": "OPPORTUNITY_NO_DUPLICATE",
+  "message": "A contact can have only one opportunity per pipeline",
+  "meta": {"existingId": "yWQobCRIhRguQtD2llvk"}
+}
