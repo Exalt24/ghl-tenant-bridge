@@ -1,0 +1,38 @@
+{
+  "at": "2026-12-14T20:52:34Z",
+  "email": "tomas.quotetwo@example.com",
+  "sent": {
+    "room": "Palm Cove Studio",
+    "nights": "3",
+    "guests": "2",
+    "total": "853.44"
+  },
+  "checks": [
+    {
+      "what": "contact read by id",
+      "status": 200,
+      "id": "E8bCylSH90wQhCId2DPx",
+      "tags": [
+        "base44-quote"
+      ],
+      "source": "Base44 Cove Harbor calculator",
+      "problems": []
+    },
+    {
+      "what": "note on the contact",
+      "status": 200,
+      "count": 1,
+      "first": "Quote request from the Cove Harbor Resort calculator.\nRoom: Palm Cove Studio\nNights: 3\nGuests: 2\nEstimated total: $853.44 USD\nNote: Anniversary weekend, ground floor if possible. Invented test request.",
+      "problems": []
+    },
+    {
+      "what": "opportunity for the contact",
+      "status": 200,
+      "count": 1,
+      "name": "Quote: Palm Cove Studio, 3 nights",
+      "monetaryValue": 853.44,
+      "problems": []
+    }
+  ],
+  "result": "PASS"
+}

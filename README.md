@@ -68,6 +68,7 @@ Source: [HighLevel Webhook Integration Guide](https://marketplace.gohighlevel.co
 | `outbound` weekly report | The `report` command writes sends, bounce rate, reply rate and booked leads per campaign as text and CSV, with an alert line when a bounce rate is above a 2 percent threshold that can be changed. |
 | `outbound` reply triage | The `triage` command classifies replies as interested, not interested, out of office, unsubscribe or bounce, routes interested ones to HighLevel as a contact plus an opportunity once per reply id, and writes unsubscribes to the suppression list the cleaner reads. |
 | `docs/lead-followup.md` | A HighLevel lead follow-up (opportunity, task, email, reminder that stops on a reply, a booking or an opt out) with its handover and limits, plus `tests/lead_followup_live.py`, the checker `tests/ghl_lead_followup.py` and six saved runs in `docs/test-runs/`. |
+| `docs/base44-quote-intake.md` | A quote form on a Base44 app (free plan) sends each request through a Base44 backend function to HighLevel as a contact, a note and an opportunity; on 2026-12-15 three invented requests were read back through the HighLevel API in the developer sandbox, 3 of 3 passed. |
 | `docs/voice-vendor-comparison.md` | A build or buy memo for an AI call line across several brands: Vapi, Retell, HighLevel Voice AI and a SIP build on Twilio, with each price read from the vendor's page on 2026-12-13, a 9,000 minute example and a payback case. |
 | `docs/` | `INTEGRATION_CONTRACT.md` and `DEMO_PORTABILITY.md`. |
 

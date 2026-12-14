@@ -1,0 +1,38 @@
+{
+  "at": "2026-12-14T20:52:22Z",
+  "email": "marisol.quotetest@example.com",
+  "sent": {
+    "room": "Lagoon Villa",
+    "nights": "4",
+    "guests": "6",
+    "total": "2403.52"
+  },
+  "checks": [
+    {
+      "what": "contact read by id",
+      "status": 200,
+      "id": "YZFGvq3H25RNg30HMjv5",
+      "tags": [
+        "base44-quote"
+      ],
+      "source": "Base44 Cove Harbor calculator",
+      "problems": []
+    },
+    {
+      "what": "note on the contact",
+      "status": 200,
+      "count": 1,
+      "first": "Quote request from the Cove Harbor Resort calculator.\nRoom: Lagoon Villa\nNights: 4\nGuests: 6\nEstimated total: $2403.52 USD\nNote: Two adults and two children, early check in if possible. Invented test request.",
+      "problems": []
+    },
+    {
+      "what": "opportunity for the contact",
+      "status": 200,
+      "count": 2,
+      "name": "Quote: Lagoon Villa, 4 nights",
+      "monetaryValue": 2403.52,
+      "problems": []
+    }
+  ],
+  "result": "PASS"
+}

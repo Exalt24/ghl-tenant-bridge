@@ -1,0 +1,38 @@
+{
+  "at": "2026-12-14T20:52:51Z",
+  "email": "ines.quotethree@example.com",
+  "sent": {
+    "room": "Reef Suite",
+    "nights": "2",
+    "guests": "3",
+    "total": "860.16"
+  },
+  "checks": [
+    {
+      "what": "contact read by id",
+      "status": 200,
+      "id": "vbH98takx9Z7ZyEX32yg",
+      "tags": [
+        "base44-quote"
+      ],
+      "source": "Base44 Cove Harbor calculator",
+      "problems": []
+    },
+    {
+      "what": "note on the contact",
+      "status": 200,
+      "count": 1,
+      "first": "Quote request from the Cove Harbor Resort calculator.\nRoom: Reef Suite\nNights: 2\nGuests: 3\nEstimated total: $860.16 USD\nNote: No phone on this one, Reef Suite for two nights.",
+      "problems": []
+    },
+    {
+      "what": "opportunity for the contact",
+      "status": 200,
+      "count": 1,
+      "name": "Quote: Reef Suite, 2 nights",
+      "monetaryValue": 860.16,
+      "problems": []
+    }
+  ],
+  "result": "PASS"
+}
