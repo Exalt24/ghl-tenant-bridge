@@ -14,7 +14,8 @@ OUTBOUND = Path(__file__).resolve().parent.parent
 DOC = OUTBOUND.parent / "docs" / "cold-email-ops.md"
 TEXT = DOC.read_text(encoding="utf-8")
 README = (OUTBOUND / "README.md").read_text(encoding="utf-8") if (OUTBOUND / "README.md").exists() else ""
-VENDORS = ("millionverifier", "neverbounce", "zerobounce", "instantly", "highlevel")
+VENDORS = ("millionverifier", "neverbounce", "zerobounce", "instantly", "highlevel", "hunter")
+READ_ON = {"hunter": "2026-12-15"}
 
 
 def table_after(marker: str) -> list[list[str]]:
@@ -69,14 +70,14 @@ def test_every_command_in_the_document_names_a_real_subcommand_and_real_options(
 
 
 def test_every_documented_file_the_commands_read_exists():
-    for name in ("examples/config.example.json", "examples/zone_healthy.json", "examples/zone_broken.json", "contracts/instantly/campaigns_analytics.doc.json", "contracts/instantly/emails_list.doc.json", "tools/make_sample_list.py"):
+    for name in ("examples/config.example.json", "examples/zone_healthy.json", "examples/zone_broken.json", "contracts/hunter/person_find.doc.json", "contracts/instantly/campaigns_analytics.doc.json", "contracts/instantly/emails_list.doc.json", "tools/make_sample_list.py"):
         assert name in TEXT and (OUTBOUND / name).exists(), name
 
 
 def test_every_page_a_source_file_cites_is_in_the_document_with_the_same_read_date():
     for vendor in VENDORS:
         source = (OUTBOUND / "contracts" / vendor / "SOURCE.md").read_text(encoding="utf-8")
-        assert "2026-12-13" in source
+        assert READ_ON.get(vendor, "2026-12-13") in source
         urls = {u.rstrip(".,)/") for u in re.findall(r"https://[^\s|,)`]+", source) if "//api." not in u and "leadconnectorhq" not in u}  # API hosts are not pages
         assert urls, vendor
         for url in urls:

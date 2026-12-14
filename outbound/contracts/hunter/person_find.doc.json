@@ -1,0 +1,12 @@
+{
+  "data": {
+    "id": "b3ae14fb-6725-56d1-ac68-a76f8ce04dec",
+    "name": {"fullName": "Matthew Tharp", "givenName": "Matthew", "familyName": "Tharp"},
+    "email": "matt@hunter.io",
+    "location": "Framingham, Massachusetts, United States",
+    "geo": {"city": "Framingham", "state": "Massachusetts", "stateCode": "MA", "country": "United States", "countryCode": "US"},
+    "employment": {"domain": "hunter.io", "name": "Hunter", "title": "Chief Executive Officer", "role": "executive", "subRole": null, "seniority": "executive"},
+    "linkedin": {"handle": "matttharp"}
+  },
+  "meta": {"email": "matt@hunter.io"}
+}

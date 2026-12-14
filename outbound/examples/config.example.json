@@ -1,6 +1,7 @@
 {
   "instantly": {"api_key_env": "INSTANTLY_API_KEY"},
   "verifier": {"vendor": "zerobounce", "api_key_env": "ZEROBOUNCE_API_KEY", "single_call_cap": 200},
+  "enrichment": {"api_key_env": "HUNTER_API_KEY", "run_cap": 200},
   "highlevel": {
     "token_env": "HIGHLEVEL_TOKEN",
     "location_id_env": "HIGHLEVEL_LOCATION_ID",

@@ -1,6 +1,7 @@
 """Command line: `python -m outbound <command>`.
 
     clean       list hygiene over a CSV, with a report of what was dropped and why
+    enrich      add person and company details to a cleaned list through Hunter, and split it into segments
     verify      run a short list through MillionVerifier, NeverBounce or ZeroBounce and write the verdicts
     upload      add a CSV to an Instantly campaign or list, in batches
     dns-check   SPF, DKIM, DMARC and MX checks for a sending domain
@@ -21,7 +22,7 @@ import os
 import sys
 from datetime import date, timedelta
 from pathlib import Path
-from . import dns_check, hygiene, redact, report, warmup
+from . import dns_check, enrich, hygiene, redact, report, warmup
 from .config import Config, load_config
 from .highlevel import HighLevel, Ledger, route_replies
 from .http import ConfigError, VendorError
@@ -75,6 +76,31 @@ def cmd_verify(args: argparse.Namespace) -> int:
     print(f"errors   {len(outcome.errors):>6}")
     return 0
 
+
+def cmd_enrich(args: argparse.Namespace) -> int:
+    cfg = _config(args)
+    e = cfg.enrichment
+    if not e:
+        raise ConfigError("the config has no enrichment section")
+    client = enrich.Hunter.from_env(e["api_key_env"], base_url=e.get("base_url") or enrich.BASE_URL, live=_live())
+    rows, names = hygiene.read_csv(args.input)
+    column = hygiene.find_email_column(names, args.email_column)
+    sup_path = args.suppression or cfg.suppression_path
+    sup = Suppression.load(sup_path, strip_plus=cfg.hygiene.strip_plus)
+    try:
+        result = enrich.enrich_rows(client, rows, column, sup, run_cap=e["run_cap"])
+    finally:
+        sup.save(sup_path)
+    out_names = names + [c for c in enrich.ADDED_COLUMNS if c not in names]
+    hygiene.write_csv(args.output, result.rows, out_names)
+    for status, n in result.counts().items():
+        print(f"{status:<12}{n:>6}")
+    print(f"removed at the person's request {len(result.removed)} (added to the suppression list)")
+    if args.segment_by:
+        groups = enrich.segment_rows(result.rows, args.segment_by)
+        for path, n in enrich.write_segments(args.segment_dir, Path(args.output).stem, groups, out_names):
+            print(f"segment {path.name}: {n} rows")
+    return 1 if result.errors else 0
 
 def cmd_upload(args: argparse.Namespace) -> int:
     cfg = _config(args)
@@ -186,6 +212,15 @@ def build_parser() -> argparse.ArgumentParser:
     v.add_argument("output")
     v.add_argument("--email-column")
     v.set_defaults(func=cmd_verify)
+
+    n = sub.add_parser("enrich", help="add person and company details through Hunter, optionally split into segments")
+    n.add_argument("input")
+    n.add_argument("output")
+    n.add_argument("--email-column")
+    n.add_argument("--suppression", help="suppression list file; an address whose owner asked Hunter to stop processing it is added here")
+    n.add_argument("--segment-by", help="a column to split the enriched list by, for example seniority, industry or employees")
+    n.add_argument("--segment-dir", default="segments", help="where the segment files go")
+    n.set_defaults(func=cmd_enrich)
 
     u = sub.add_parser("upload", help="add a CSV to an Instantly campaign or list")
     u.add_argument("input")

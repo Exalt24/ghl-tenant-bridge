@@ -1,0 +1,10 @@
+{
+  "data": {
+    "id": "95ca56a8-a019-5c41-881e-293d9ca4741a",
+    "name": "Hunter",
+    "domain": "hunter.io",
+    "category": {"sector": "Information Technology", "industryGroup": "Software & Services", "industry": "Internet Software & Services", "subIndustry": "Internet"},
+    "geo": {"city": "Wilmington", "state": "Delaware", "stateCode": "DE", "country": "United States", "countryCode": "US"},
+    "metrics": {"employees": "11-50"}
+  }
+}

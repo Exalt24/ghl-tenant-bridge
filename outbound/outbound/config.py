@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from . import emails
+from .enrich import DEFAULT_RUN_CAP
 from .http import ConfigError
 from .hygiene import HygieneConfig
 from .report import DEFAULT_BOUNCE_ALERT_PCT
@@ -24,6 +25,7 @@ LITERAL_SECRET_KEYS = {"api_key", "apikey", "key", "token", "secret", "password"
 ALLOWED = {
     "instantly": {"base_url", "api_key_env"},
     "verifier": {"vendor", "api_key_env", "base_url", "single_call_cap"},
+    "enrichment": {"api_key_env", "base_url", "run_cap"},
     "highlevel": {"base_url", "token_env", "location_id_env", "pipeline_id_env", "stage_id_env"},
     "hygiene": {"email_column", "role_accounts", "extra_role_accounts", "extra_disposable_domains", "drop_roles", "strip_plus", "fold_gmail_dots"},
     "report": {"bounce_alert_pct"},
@@ -35,6 +37,7 @@ ALLOWED = {
 class Config:
     instantly: dict[str, Any] = field(default_factory=dict)
     verifier: dict[str, Any] = field(default_factory=dict)
+    enrichment: dict[str, Any] = field(default_factory=dict)
     highlevel: dict[str, Any] = field(default_factory=dict)
     hygiene: HygieneConfig = HygieneConfig()
     bounce_alert_pct: float = DEFAULT_BOUNCE_ALERT_PCT
@@ -88,6 +91,13 @@ def parse_config(raw: Any) -> Config:
         if isinstance(cap, bool) or not isinstance(cap, int) or cap < 1:
             raise ConfigError("verifier.single_call_cap must be a whole number of at least 1")
         cfg.verifier = {**v, "single_call_cap": cap}
+    if "enrichment" in raw:
+        e = raw["enrichment"]
+        _env_name("enrichment", e, "api_key_env", required=True)
+        cap = e.get("run_cap", DEFAULT_RUN_CAP)
+        if isinstance(cap, bool) or not isinstance(cap, int) or cap < 1:
+            raise ConfigError("enrichment.run_cap must be a whole number of at least 1")
+        cfg.enrichment = {**e, "run_cap": cap}
     if "highlevel" in raw:
         h = raw["highlevel"]
         for key in ("token_env", "location_id_env", "pipeline_id_env"):

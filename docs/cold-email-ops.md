@@ -1,8 +1,8 @@
 # Cold email operations toolkit
 
-The `outbound/` package is a set of command line tools for the work behind a cold email program run in Instantly.ai: cleaning a lead list, checking addresses with a verification vendor, uploading in batches, checking the sending domain's DNS, planning inbox warmup, writing the weekly report and routing interested replies into HighLevel.
+The `outbound/` package is a set of command line tools for the work behind a cold email program run in Instantly.ai: cleaning a lead list, adding person and company details to a list and splitting it into segments, checking addresses with a verification vendor, uploading in batches, checking the sending domain's DNS, planning inbox warmup, writing the weekly report and routing interested replies into HighLevel.
 
-It is built and tested against stand-in servers written from the vendor documentation. The commands have not been run against a real Instantly, MillionVerifier, NeverBounce, ZeroBounce or HighLevel account, so no reply rate or booked meeting in this document comes from a real program. The one exception is a hand run test campaign in the Instantly web app on a free trial, described under A test campaign in Instantly. Every other number below comes from a test run or a generated sample in this repository, with its date.
+It is built and tested against stand-in servers written from the vendor documentation. The commands have not been run against a real Instantly, MillionVerifier, NeverBounce, ZeroBounce, Hunter or HighLevel account, so no reply rate or booked meeting in this document comes from a real program. The one exception is a hand run test campaign in the Instantly web app on a free trial, described under A test campaign in Instantly. Every other number below comes from a test run or a generated sample in this repository, with its date.
 
 Status 2026-12-13: the tests, the stand-in servers and the mutation check all run offline, and the whole check takes under two minutes on one machine. Nothing here needs an account to run.
 
@@ -11,6 +11,7 @@ Status 2026-12-13: the tests, the stand-in servers and the mutation check all ru
 | Tool | Command | What it does |
 |---|---|---|
 | List hygiene | `clean` | Normalises addresses, then drops empty cells, syntax failures, role accounts, disposable domains, suppressed addresses and duplicates, and writes a count per reason |
+| Enrichment and segments | `enrich` | Adds job title, seniority, company name, industry, employee band and country from Hunter to a cleaned list, one company lookup per domain, drops and suppresses an address whose owner asked Hunter to stop processing it, and can split the result into one file per value of a column |
 | Verification | `verify` | Runs a short list through MillionVerifier, NeverBounce or ZeroBounce and writes one of four verdicts per address |
 | Upload | `upload` | Creates an Instantly lead list or adds leads to a campaign in batches of up to 1000 with an idempotency key per batch |
 | DNS check | `dns-check` | SPF (one record, strict ending, under 10 lookups), DKIM selector with a key, DMARC with a policy and rua, MX |
@@ -46,6 +47,17 @@ Reads a CSV with an `email`, `e-mail` or `email address` column (or `--email-col
 
 The suppression file holds one address or `@domain` per line. `triage` writes unsubscribes to it and `clean` reads it, so one file is the memory of who said no.
 
+### enrich
+
+```
+python -m outbound --config examples/config.example.json enrich sample/clean.csv sample/enriched.csv --segment-by seniority --segment-dir sample/segments
+```
+
+The `enrichment` section of the config names the environment variable that holds the Hunter key (`HUNTER_API_KEY` in the example) and an optional `run_cap` (200 by default). For each row the command calls Hunter's Email Enrichment (`GET /v2/people/find`) and, once per domain, Company Enrichment (`GET /v2/companies/find`), and adds nine columns (the stand-in server in the tests serves Hunter's own example answers, kept in `contracts/hunter/person_find.doc.json` and `contracts/hunter/company_find.doc.json`): `first_name`, `last_name`, `job_title`, `seniority`, `company_name`, `industry`, `employees`, `country` and `enrich_status`. A value the list already holds is kept and only blanks are filled. The status is one of `enriched` (person and company found), `person_only`, `company_only`, `not_found`, `free_mail` (nothing found for a gmail.com style address, and no company lookup is made for those domains, since the company behind the domain is the mail provider, not the lead) or `error:<kind>` for a row whose call failed after its retries.
+
+A 404 is a normal answer. A 451 means the person asked Hunter to stop processing their personal data, and the Hunter page says not to process such an address in any way, so the row is left out of the output and the address is added to the suppression file that `clean` and `triage` share. A rejected key stops the run, and the suppression file is saved before the error is reported. A list over `run_cap` is refused before any call, because both endpoints are limited to 15 requests a second and 500 a minute and the command makes one or two calls per row.
+
+`--segment-by <column>` writes one CSV per value of that column (for example `seniority`, `industry` or `employees`) into `--segment-dir`, named after the output file, with a blank value going to `unknown` and the row order kept. A value that would give an unsafe or repeated file name is cleaned or numbered, so a segment file never leaves its folder and never overwrites another one. The enriched file is what `verify` and `upload` read next: `clean`, then `enrich`, then `verify`, then `upload` one segment at a time.
 ### verify
 
 ```
@@ -196,7 +208,7 @@ The ledger (`routed.db`, SQLite) holds one row per reply id with a primary key, 
 
 ## Where each call comes from
 
-Every vendor page below was read on 2026-12-13 with `Operations/tools/webread/webread.cjs` in a real browser. The fixtures that came from them are tagged `doc` (copied or derived from the page) or `ASSUMED` (the page does not say) in `outbound/contracts/<vendor>/SOURCE.md`. No fixture is `observed`: none came from a real account.
+Every vendor page below was read on 2026-12-13 (Hunter on 2026-12-15) with `Operations/tools/webread/webread.cjs` in a real browser. The fixtures that came from them are tagged `doc` (copied or derived from the page) or `ASSUMED` (the page does not say) in `outbound/contracts/<vendor>/SOURCE.md`. No fixture is `observed`: none came from a real account.
 
 | Call | Page |
 |---|---|
@@ -211,10 +223,11 @@ Every vendor page below was read on 2026-12-13 with `Operations/tools/webread/we
 | Instantly campaign analytics | https://developer.instantly.ai/api-reference/campaign/get-campaigns-analytics.md |
 | Instantly Unibox emails | https://developer.instantly.ai/api-reference/email/list-email.md |
 | Instantly lead labels | https://developer.instantly.ai/api-reference/leadlabel/list-lead-label.md |
+| Hunter email enrichment and company enrichment, read 2026-12-15 | https://hunter.io/api-documentation/v2 |
 | HighLevel upsert contact | https://marketplace.gohighlevel.com/docs/ghl/contacts/upsert-contact |
 | HighLevel create opportunity | https://marketplace.gohighlevel.com/docs/ghl/opportunities/create-opportunity |
 
-Items the pages do not state, and which the stand-ins therefore assume: the MillionVerifier result words other than the bulk status names and the wording of its errors other than `invalid_api_key`; the HTTP code and body of a ZeroBounce rate limit and of its errors; the body layout of the HighLevel duplicate opportunity answer (a top level `code` and `meta.existingId`); whether an Instantly Unibox `i_status` reads with the same meanings as `lt_interest_status`; the NeverBounce answer layout, since its response example is an interactive widget that was not saved. `outbound/contracts/*/SOURCE.md` lists each one.
+Items the pages do not state, and which the stand-ins therefore assume: the MillionVerifier result words other than the bulk status names and the wording of its errors other than `invalid_api_key`; the HTTP code and body of a ZeroBounce rate limit and of its errors; the body layout of the HighLevel duplicate opportunity answer (a top level `code` and `meta.existingId`); whether an Instantly Unibox `i_status` reads with the same meanings as `lt_interest_status`; the NeverBounce answer layout, since its response example is an interactive widget that was not saved; the body of Hunter's 451, 429 and 401 answers, which its enrichment page does not print (the client reads the status code only). `outbound/contracts/*/SOURCE.md` lists each one.
 
 ## Measured run on a generated 2,000 row list
 
@@ -295,7 +308,7 @@ The offer in the copy is a stand-in example. No lead was added to this campaign,
 
 ## Tests
 
-Measured 2026-12-13 on one Windows machine with Python 3.13.14: 822 tests pass in 14.3 seconds with `python -m pytest -q` from `outbound/`, and 101 of 101 mutants are caught by `python tests/mutants.py` in 104 seconds (four at a time).
+Measured 2026-12-15 on one Windows machine with Python 3.13.14: 904 tests pass in 16 seconds with `python -m pytest -q` from `outbound/`, and 125 of 125 mutants are caught by `python tests/mutants.py` in 287 seconds (four at a time).
 
 - Each stand-in server (one per vendor, in `outbound/tests/fakes/`) is a real HTTP server on a free port, and every fixture that uses one runs a positive control first: a valid request built with plain `urllib` must be accepted, and a wrong key refused, before any test may rely on a refusal.
 - The cleaner has a seeded property test (150 seeds, rows with case, plus tag, bracket and role variations): no kept address is a duplicate, suppressed, disposable, a role account or malformed, every row is either kept or dropped with one reason, and cleaning the output again drops nothing.
@@ -305,7 +318,8 @@ Measured 2026-12-13 on one Windows machine with Python 3.13.14: 822 tests pass i
 
 ## Limits
 
-- The commands were not run against a real Instantly, MillionVerifier, NeverBounce, ZeroBounce or HighLevel account; only the one hand run test campaign above touched a real Instantly account. The calls are written from the vendor pages and checked against stand-ins that follow the same pages; what a real account does that the pages do not say is not known.
+- The commands were not run against a real Instantly, MillionVerifier, NeverBounce, ZeroBounce, Hunter or HighLevel account; only the one hand run test campaign above touched a real Instantly account. The calls are written from the vendor pages and checked against stand-ins that follow the same pages; what a real account does that the pages do not say is not known.
+- Hunter enrichment: the client has no credits call and states no cost per lookup, since the enrichment page does not give one. Seniority and employee band are copied as Hunter sends them, never mapped, and a person Hunter does not know stays `not_found`: no scraping or guessing of titles is done.
 - The bulk file APIs of the three verification vendors are not built. Single address calls are capped at 200 addresses a run.
 - NeverBounce has no credits call here (its answer shape is not on the pages read).
 - Instantly: campaign creation, sequences and the inbox account endpoints are not built. The weekly report uses opportunities as its booked count.

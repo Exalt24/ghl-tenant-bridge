@@ -17,6 +17,8 @@ from outbound import redact
 
 from .fakes._base import FakeClock
 from .fakes.highlevel import LOCATION, PIPELINE, STAGE, TOKEN, FakeHighLevel
+from .fakes.hunter import KEY as HUNTER_KEY
+from .fakes.hunter import FakeHunter
 from .fakes.instantly import KEY as INSTANTLY_KEY
 from .fakes.instantly import FakeInstantly
 from .fakes.verifiers import MV_KEY, NB_KEY, ZB_KEY, FakeMillionVerifier, FakeNeverBounce, FakeZeroBounce
@@ -79,6 +81,11 @@ def _instantly_server():
 
 
 @pytest.fixture(scope="session")
+def _hunter_server():
+    yield from _session(FakeHunter)
+
+
+@pytest.fixture(scope="session")
 def _ghl_server():
     yield from _session(FakeHighLevel)
 
@@ -136,6 +143,23 @@ def instantly_fake(_instantly_server):
 
 
 @pytest.fixture
+def hunter(_hunter_server):
+    def control(s):
+        s.people["control@acme.example"] = {"name": {"givenName": "Con", "familyName": "Trol"}}
+        s.companies["acme.example"] = {"name": "Acme"}
+        status, body = raw_get(f"{s.base}/v2/people/find?" + urllib.parse.urlencode({"email": "control@acme.example"}), {"X-API-KEY": HUNTER_KEY})
+        assert status == 200 and body["data"]["name"]["givenName"] == "Con", "positive control failed: the Hunter stand-in rejects a valid person lookup"
+        status, body = raw_get(f"{s.base}/v2/companies/find?" + urllib.parse.urlencode({"domain": "acme.example"}), {"X-API-KEY": HUNTER_KEY})
+        assert status == 200 and body["data"]["name"] == "Acme", "positive control failed: the Hunter stand-in rejects a valid company lookup"
+        status, _ = raw_get(f"{s.base}/v2/people/find?" + urllib.parse.urlencode({"email": "control@acme.example"}), {"X-API-KEY": "wrong"})
+        assert status == 401, "positive control failed: the Hunter stand-in accepts a wrong key"
+        status, _ = raw_get(f"{s.base}/v2/people/find?" + urllib.parse.urlencode({"email": "nobody@acme.example"}), {"X-API-KEY": HUNTER_KEY})
+        assert status == 404, "positive control failed: the Hunter stand-in invents people"
+
+    return _ready(_hunter_server, control)
+
+
+@pytest.fixture
 def ghl_fake(_ghl_server):
     def control(s):
         headers = {"Authorization": f"Bearer {TOKEN}", "Version": "v3"}
@@ -156,6 +180,7 @@ ENV = {
     "MV_KEY": MV_KEY,
     "NB_KEY": NB_KEY,
     "ZB_KEY": ZB_KEY,
+    "HUNTER_KEY": HUNTER_KEY,
     "INSTANTLY_KEY": INSTANTLY_KEY,
     "GHL_TOKEN": TOKEN,
     "GHL_LOCATION": LOCATION,
