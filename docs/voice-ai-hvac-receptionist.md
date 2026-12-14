@@ -67,6 +67,23 @@ Run it live (sandbox only):
 GHL_SANDBOX_PIT_FILE=path/to/token_file python tests/voice_ai_hvac_receptionist.py
 ```
 
+## From the call to a workflow
+
+The agent also carries a sixth action, `Trigger a workflow`, added in the agent builder on 2026-12-14 and published from the same page session (an action added there is lost if the page is closed before Publish). It starts a published HighLevel workflow, here `After the call: file the lead and alert a person`, which has no trigger of its own because the agent action is the link. The workflow has four steps:
+
+1. Add the contact tag `voice-ai-call`.
+2. Create an opportunity named `Phone call: {{contact.name}}` in the `Lead follow-up` pipeline, stage `New enquiry`, source `Voice AI call`.
+3. Add a task for the dispatcher, due the next day at 9:00 AM: review the call, read the transcript, then confirm the visit or call back.
+4. Send an in-app notification to all users that the receptionist finished a call, with a link to the contact.
+
+The action's condition is the part to tune: the first wording waited for a booked visit and a test call did not start the workflow, so it now fires as soon as the caller has given a name, phone number and street address, and the call carries on with the booking.
+
+What was checked on 2026-12-14, with test calls from the builder's Test Audio panel (a fake microphone playing a recorded caller). With the reworded condition two calls each started the workflow: its Enrollment history shows two rows with the reason `Voice Ai Api`, both Finished. Its Execution logs show the tag step, the opportunity step and the notification step as Executed for both runs, and the contact card shows the tag `voice-ai-call` and the opportunity `Phone call: Daniel Alexis Cruz` in `Lead follow-up`, stage `New enquiry`.
+
+The task step was Skipped both times. HighLevel's own message is `Task cannot be created with both assigned to contact's assigned user or custom assigned user`: the step holds a contact-owner setting and a named user at once, and giving the contact an owner did not change it. The step needs one assignee chosen in it, which this run did not do because the workflow editor in the sandbox did not respond reliably to scripted clicks. Everything else in the chain ran.
+
+All of this is in the free sandbox with an invented heating company and a test contact, and no phone number is attached, so no call came from a phone.
+
 ## What a real build adds
 
-A real customer build starts from this and adds what only the customer's account has: their phone number attached to the agent, their real service area and hours, their on call number in the transfer action, a pipeline and workflow that file each call as a lead and alert a person, and a round of test calls with the failures written down. HighLevel's phone numbers and call minutes are billed separately from the plan, and Voice AI needs a plan that includes it.
+A real customer build starts from this and adds what only the customer's account has: their phone number attached to the agent, their real service area and hours, their on call number in the transfer action, the people the tasks and alerts go to (including the one assignee the task step needs), and a round of test calls with the failures written down. HighLevel's phone numbers and call minutes are billed separately from the plan, and Voice AI needs a plan that includes it.
