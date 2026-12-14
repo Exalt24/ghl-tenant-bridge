@@ -6,7 +6,7 @@ Everything ran in the free HighLevel developer sandbox, sub-account `ASC Test Te
 
 ## What it is and what it is not
 
-The sandbox has no phone number: the sub-account's phone system needs configuration and HighLevel's own phone numbers are a paid add on ([phone-number-setup.md](phone-number-setup.md)). So the agent was built and read back, and no call was placed. The call log was read and holds 0 calls. The agent's `inboundNumber` is empty on purpose, and the code fails its own read back if a number appears, so a demo number is never claimed that does not exist.
+The sandbox has no phone number: the sub-account's phone system needs configuration and HighLevel's own phone numbers are a paid add on ([phone-number-setup.md](phone-number-setup.md)). So the agent was built and read back, and no call was placed. The call log was read and holds 0 calls. The agent's `inboundNumber` is empty on purpose, and the code fails its own read back if a number appears, so a demo number is never claimed that does not exist. That describes the API run of 2026-12-05; test calls from the builder came later and are described under [From the call to a workflow](#from-the-call-to-a-workflow).
 
 What the run proves is that the agent, its prompt, its actions, its calendar and the fields it writes to are all in the account as described, through the same API a build for a customer would use. What it does not prove is how the agent sounds or behaves on a live call. That needs a number and is the next step of a real build.
 
