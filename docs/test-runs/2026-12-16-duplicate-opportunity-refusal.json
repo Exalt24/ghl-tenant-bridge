@@ -1,0 +1,16 @@
+{
+  "what": "A second opportunity for the same contact in the same pipeline, asked of the HighLevel developer sandbox through API v2",
+  "when": "2026-12-16T10:28Z",
+  "account": "developer sandbox sub-account ASC Test Tenant B, invented contact dup.refusal.check@example.com",
+  "pipeline": "Lead follow-up (N36fXdPJatf68zFUd0ZB), stage New enquiry",
+  "steps": [
+    {"call": "POST /contacts/", "status": 201},
+    {"call": "POST /opportunities/ (attempt 1)", "status": 201, "result": "opportunity created"},
+    {"call": "POST /opportunities/ (attempt 2, same contact, same pipeline)", "status": 400,
+     "body": {"statusCode": 400, "message": "Can not create duplicate opportunity for the contact.", "code": "OPPORTUNITY_NO_DUPLICATE", "meta": {"existingId": "91ISCb4XO4VwV8ipCMxq"}, "error": "Bad Request"}},
+    {"call": "DELETE /opportunities/{id}", "status": 200},
+    {"call": "DELETE /contacts/{id}", "status": 200}
+  ],
+  "after": "a duplicate search for the email found no contact, so the sandbox holds no record of this run",
+  "reading": "HighLevel refuses a second opportunity for one contact in one pipeline with HTTP 400 and code OPPORTUNITY_NO_DUPLICATE, and names the existing opportunity id. The Base44 quote form's own refusal path was not provoked through the form; this is the API answer the form's backend function would receive."
+}
