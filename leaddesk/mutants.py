@@ -46,7 +46,18 @@ MUTANTS = [
     ("leaddesk/desk.py", 'c.due_at <= %s', 'c.due_at < %s', "callback: due exactly now not listed"),
     ("leaddesk/desk.py", 'sql += " and c.owner_id = %s"', 'sql += " and c.owner_id is not null"', "callback: agent filter ignored"),
     ("leaddesk/desk.py", 'where id=%s and done_at is null returning lead_id', 'where id=%s returning lead_id', "callback: completing twice reports success"),
+    # desk.py, call recordings
+    ("leaddesk/desk.py", 'if not ref:', 'if False:', "recording: a blank reference accepted"),
+    ("leaddesk/desk.py", 'if started_at.tzinfo is None:', 'if False:', "recording: a call time without a zone accepted"),
+    ("leaddesk/desk.py", 'if duration_s < 0:', 'if False:', "recording: a negative duration accepted"),
+    ("leaddesk/desk.py", 'if not phone:', 'if False:', "recording: an unusable caller number accepted"),
+    ("leaddesk/desk.py", 'lead_id = owner[0] if owner else None', 'lead_id = None', "recording: never linked to the lead"),
+    ("leaddesk/desk.py", 'if first[1] != phone or first[2] != started_at:', 'if False:', "recording: another call under a used reference accepted"),
+    ("leaddesk/desk.py", 'and i.lead_id is not null', '', "recording: a prospect's number counts as a lead when linking late"),
+    ("leaddesk/desk.py", 'r.lead_id is null and i.kind', 'i.kind', "recording: late linking moves a recording that is already linked"),
     # schema.sql
+    ("schema.sql", 'check (duration_s >= 0)', 'check (duration_s is not null)', "database: a negative duration accepted"),
+    ("schema.sql", 'before update on call_recordings', 'before delete on call_recordings', "database: a linked recording can be moved to another lead"),
     ("schema.sql", '  primary key (kind, value),\n', '  unique (kind, value, prospect_id, lead_id),\n', "database: a number or email can be claimed twice"),
     ("schema.sql", 'check (num_nonnulls(prospect_id, lead_id) = 1)', 'check (num_nonnulls(prospect_id, lead_id) >= 1)', "database: an identity can belong to a prospect and a lead"),
     ("schema.sql", 'create unique index one_open_callback_per_lead', 'create index one_open_callback_per_lead', "database: two open callbacks per lead"),

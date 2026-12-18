@@ -88,6 +88,32 @@ create table lead_events (
   at timestamptz not null default now()
 );
 
+-- A call recording is stored by reference with the caller's number and is linked to the lead that owns that
+-- number. A recording that arrives before its caller is a lead stays unlinked until the lead exists.
+create table call_recordings (
+  id bigserial primary key,
+  recording_ref text not null unique check (length(btrim(recording_ref)) > 0),
+  caller_phone text not null,
+  started_at timestamptz not null,
+  duration_s int not null check (duration_s >= 0),
+  lead_id bigint references leads(id),
+  created_at timestamptz not null default now()
+);
+create index call_recordings_lead on call_recordings(lead_id);
+create index call_recordings_unlinked on call_recordings(caller_phone) where lead_id is null;
+
+create function keep_recording_link() returns trigger language plpgsql as $$
+begin
+  if new.recording_ref <> old.recording_ref or new.caller_phone <> old.caller_phone
+     or new.started_at <> old.started_at
+     or (old.lead_id is not null and new.lead_id is distinct from old.lead_id) then
+    raise exception 'a recording keeps its call and its lead' using errcode = 'restrict_violation';
+  end if;
+  return new;
+end $$;
+create trigger call_recordings_keep before update on call_recordings
+  for each row execute function keep_recording_link();
+
 create function refuse_change() returns trigger language plpgsql as $$
 begin
   raise exception '% is append only', tg_table_name using errcode = 'restrict_violation';

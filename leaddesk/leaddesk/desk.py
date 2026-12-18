@@ -246,6 +246,59 @@ def complete_callback(conn, callback_id: int, now: datetime) -> bool:
         return row is not None
 
 
+def attach_recording(conn, caller_phone: str, recording_ref: str, started_at: datetime, duration_s: int,
+                     region: str = "PH") -> dict:
+    """Store a call recording by reference and link it to the lead that owns the caller's number, in any
+    spelling. A number that is not a lead yet (unknown, or still a prospect) is stored unlinked and linked later
+    by `rematch_recordings`. The same reference with the same call returns the first row; the same reference
+    for another call is refused. Returns {id, lead_id, created}."""
+    ref = (recording_ref or "").strip()
+    if not ref:
+        raise DeskError("a recording needs a reference")
+    if started_at.tzinfo is None:
+        raise DeskError("a call time needs a time zone")
+    if duration_s < 0:
+        raise DeskError("a call can not last a negative time")
+    phone = normalise_phone(caller_phone, region)
+    if not phone:
+        raise DeskError("the caller number is not usable")
+    with conn.transaction():
+        owner = conn.execute("select lead_id from identities where kind='phone' and value=%s", (phone,)).fetchone()
+        lead_id = owner[0] if owner else None
+        row = conn.execute(
+            "insert into call_recordings(recording_ref, caller_phone, started_at, duration_s, lead_id) "
+            "values (%s,%s,%s,%s,%s) on conflict (recording_ref) do nothing returning id",
+            (ref, phone, started_at, duration_s, lead_id)).fetchone()
+        if row is None:
+            first = conn.execute("select id, caller_phone, started_at, lead_id from call_recordings "
+                                 "where recording_ref=%s", (ref,)).fetchone()
+            if first[1] != phone or first[2] != started_at:
+                raise DeskError(f"recording {ref} already holds another call")
+            return {"id": first[0], "lead_id": first[3], "created": False}
+        if lead_id is not None:
+            _event(conn, lead_id, "recording", recording_id=row[0], recording_ref=ref)
+        return {"id": row[0], "lead_id": lead_id, "created": True}
+
+
+def rematch_recordings(conn) -> int:
+    """Link the recordings whose caller has become a lead since they arrived. Returns how many were linked."""
+    with conn.transaction():
+        rows = conn.execute(
+            "update call_recordings r set lead_id = i.lead_id from identities i "
+            "where r.lead_id is null and i.kind = 'phone' and i.value = r.caller_phone and i.lead_id is not null "
+            "returning r.id, i.lead_id").fetchall()
+        for recording_id, lead_id in rows:
+            _event(conn, lead_id, "recording", recording_id=recording_id, linked_late=True)
+        return len(rows)
+
+
+def recordings_for(conn, lead_id: int) -> list[dict]:
+    """The lead's recordings, earliest call first."""
+    return [dict(zip(("id", "recording_ref", "caller_phone", "started_at", "duration_s"), r))
+            for r in conn.execute("select id, recording_ref, caller_phone, started_at, duration_s from call_recordings "
+                                  "where lead_id=%s order by started_at, id", (lead_id,)).fetchall()]
+
+
 def pipeline_counts(conn) -> dict[str, int]:
     counts = {s: 0 for s in STAGES}
     for stage, n in conn.execute("select stage, count(*) from leads group by stage").fetchall():

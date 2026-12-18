@@ -26,6 +26,16 @@ caught   callback: scheduling again makes a second open callback
 caught   callback: due exactly now not listed
 caught   callback: agent filter ignored
 caught   callback: completing twice reports success
+caught   recording: a blank reference accepted
+caught   recording: a call time without a zone accepted
+caught   recording: a negative duration accepted
+caught   recording: an unusable caller number accepted
+caught   recording: never linked to the lead
+caught   recording: another call under a used reference accepted
+caught   recording: a prospect's number counts as a lead when linking late
+caught   recording: late linking moves a recording that is already linked
+caught   database: a negative duration accepted
+caught   database: a linked recording can be moved to another lead
 caught   database: a number or email can be claimed twice
 caught   database: an identity can belong to a prospect and a lead
 caught   database: two open callbacks per lead
@@ -33,5 +43,4 @@ caught   database: notes can be deleted
 caught   database: events can be rewritten
 caught   database: any stage text accepted
 caught   database: blank note accepted
-32 of 32 breakages caught
-
+42 of 42 breakages caught

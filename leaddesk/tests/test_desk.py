@@ -5,8 +5,9 @@ from datetime import datetime, timedelta, timezone
 import psycopg
 import pytest
 
-from leaddesk import (DeskError, add_note, assign, complete_callback, connect, convert, due_callbacks, import_csv,
-                      normalise_email, normalise_phone, pipeline_counts, schedule_callback, search, set_stage)
+from leaddesk import (DeskError, add_note, assign, attach_recording, complete_callback, connect, convert, due_callbacks,
+                      import_csv, normalise_email, normalise_phone, pipeline_counts, recordings_for,
+                      rematch_recordings, schedule_callback, search, set_stage)
 
 UTC = timezone.utc
 T0 = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
@@ -362,6 +363,129 @@ def test_due_callbacks_can_be_filtered_by_agent(conn, agents):
     schedule_callback(conn, b, T0)
     assert [d["lead_id"] for d in due_callbacks(conn, T0, owner_id=agents["Ben"])] == [b]
     assert len(due_callbacks(conn, T0)) == 2
+
+
+# ------------------------------------------------------------------ call recordings
+
+CALL = datetime(2026, 12, 18, 10, 30, tzinfo=UTC)
+
+
+@pytest.fixture
+def ana(conn):
+    import_csv(conn, CSV, "f")
+    return convert(conn, one(conn, "select id from prospects where name='Ana Cruz'"))[0]
+
+
+def test_a_recording_links_to_the_lead_that_owns_the_number_in_any_spelling(conn, ana):
+    first = attach_recording(conn, "+63 917 123 4567", "rec-1", CALL, 95)
+    second = attach_recording(conn, "0917-123-4567", "rec-2", CALL - timedelta(hours=1), 40)
+    assert first["lead_id"] == ana and first["created"] and second["lead_id"] == ana
+    assert [r["recording_ref"] for r in recordings_for(conn, ana)] == ["rec-2", "rec-1"]
+    kinds = [k for (k,) in conn.execute("select kind from lead_events where lead_id=%s order by id", (ana,)).fetchall()]
+    assert kinds == ["converted", "recording", "recording"]
+
+
+def test_a_recording_from_an_unknown_number_or_a_prospect_stays_unlinked(conn, ana):
+    stranger = attach_recording(conn, "0999 000 1111", "rec-3", CALL, 10)
+    prospect = attach_recording(conn, "0918 555 0001", "rec-4", CALL, 10)
+    assert stranger["lead_id"] is None and prospect["lead_id"] is None
+    assert one(conn, "select count(*) from call_recordings where lead_id is null") == 2
+    assert recordings_for(conn, ana) == []
+
+
+def test_a_recording_that_came_first_is_linked_when_its_caller_becomes_a_lead(conn, ana):
+    attach_recording(conn, "0918 555 0001", "rec-5", CALL, 61)
+    attach_recording(conn, "0999 000 1111", "rec-6", CALL, 12)
+    assert rematch_recordings(conn) == 0
+    ben = convert(conn, one(conn, "select id from prospects where name='Ben Reyes'"))[0]
+    assert rematch_recordings(conn) == 1
+    assert [r["recording_ref"] for r in recordings_for(conn, ben)] == ["rec-5"]
+    assert one(conn, "select count(*) from call_recordings where lead_id is null") == 1
+    assert rematch_recordings(conn) == 0
+    kinds = [k for (k,) in conn.execute("select kind from lead_events where lead_id=%s order by id", (ben,)).fetchall()]
+    assert kinds == ["converted", "recording"]
+
+
+def test_the_same_recording_twice_is_stored_once_and_another_call_under_its_reference_is_refused(conn, ana):
+    a = attach_recording(conn, "0917 123 4567", "rec-7", CALL, 30)
+    b = attach_recording(conn, "09171234567", "rec-7", CALL, 30)
+    assert b == {"id": a["id"], "lead_id": ana, "created": False}
+    assert one(conn, "select count(*) from call_recordings") == 1
+    assert one(conn, "select count(*) from lead_events where kind='recording'") == 1
+    with pytest.raises(DeskError):
+        attach_recording(conn, "0917 123 4567", "rec-7", CALL + timedelta(minutes=5), 30)
+    with pytest.raises(DeskError):
+        attach_recording(conn, "0918 555 0001", "rec-7", CALL, 30)
+
+
+@pytest.mark.parametrize("phone,ref,when,secs", [
+    ("0917 123 4567", "  ", CALL, 5),
+    ("0917 123 4567", "r", datetime(2026, 12, 18, 10, 30), 5),
+    ("0917 123 4567", "r", CALL, -1),
+    ("12", "r", CALL, 5),
+    (None, "r", CALL, 5),
+])
+def test_a_recording_needs_a_reference_a_zoned_time_a_duration_and_a_usable_number(conn, ana, phone, ref, when, secs):
+    with pytest.raises(DeskError):
+        attach_recording(conn, phone, ref, when, secs)
+    assert one(conn, "select count(*) from call_recordings") == 0
+
+
+def test_the_database_holds_the_recording_rules_without_the_python_check(conn, ana):
+    attach_recording(conn, "0917 123 4567", "rec-8", CALL, 30)
+    ins = "insert into call_recordings(recording_ref, caller_phone, started_at, duration_s) values (%s,'+639171234567',%s,%s)"
+    for args in (("rec-8", CALL, 1), ("  ", CALL, 1), ("rec-9", CALL, -5)):
+        with pytest.raises(psycopg.Error):
+            conn.execute(ins, args)
+    assert one(conn, "select count(*) from call_recordings") == 1
+
+
+def test_a_linked_recording_keeps_its_call_and_its_lead(conn, ana):
+    import_csv(conn, "Name,Phone\nEve,0917 000 9999\n", "g")
+    eve = convert(conn, one(conn, "select id from prospects where name='Eve'"))[0]
+    attach_recording(conn, "0917 123 4567", "rec-10", CALL, 30)
+    for sql in ("update call_recordings set lead_id=%s", "update call_recordings set recording_ref='x'",
+                "update call_recordings set caller_phone='+639170009999'",
+                "update call_recordings set started_at=started_at + interval '1 minute'"):
+        with pytest.raises(psycopg.errors.RestrictViolation):
+            conn.execute(sql, (eve,) if "%s" in sql else ())
+    assert one(conn, "select lead_id from call_recordings where recording_ref='rec-10'") == ana
+
+
+def test_recordings_and_conversion_racing_end_with_every_recording_linked(url):
+    conn = connect(url)
+    import_csv(conn, "Name,Phone\nRace,0917 321 0000\n", "race")
+    pid = one(conn, "select id from prospects")
+    errors_seen = []
+
+    def convert_it():
+        c = connect(url)
+        try:
+            convert(c, pid)
+        except Exception as exc:  # noqa: BLE001 - the test reports whatever happened
+            errors_seen.append(exc)
+        finally:
+            c.close()
+
+    def record(i):
+        c = connect(url)
+        try:
+            attach_recording(c, "0917 321 0000", f"race-{i}", CALL + timedelta(minutes=i), 5)
+        except Exception as exc:  # noqa: BLE001
+            errors_seen.append(exc)
+        finally:
+            c.close()
+
+    threads = [threading.Thread(target=convert_it)] + [threading.Thread(target=record, args=(i,)) for i in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors_seen == []
+    rematch_recordings(conn)
+    lead = one(conn, "select id from leads")
+    assert [r["recording_ref"] for r in recordings_for(conn, lead)] == [f"race-{i}" for i in range(6)]
+    conn.close()
 
 
 # ------------------------------------------------------------------ random worlds against a model
