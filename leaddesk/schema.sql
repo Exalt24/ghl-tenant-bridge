@@ -1,0 +1,102 @@
+-- Lead desk: imports, duplicate prevention, search, prospect to lead conversion, pipeline, assignment,
+-- notes and callbacks. PostgreSQL 15 or newer. Every rule that matters is enforced here, not only in Python.
+
+create schema if not exists leaddesk;
+set search_path to leaddesk;
+
+create table agents (
+  id serial primary key,
+  name text not null unique,
+  active boolean not null default true
+);
+
+create table import_batches (
+  id bigserial primary key,
+  source text not null,
+  region text not null,
+  created_at timestamptz not null default now(),
+  total int not null default 0,
+  created int not null default 0,
+  duplicate_in_file int not null default 0,
+  duplicate_existing int not null default 0,
+  invalid int not null default 0
+);
+
+create table prospects (
+  id bigserial primary key,
+  batch_id bigint not null references import_batches(id),
+  name text,
+  company text,
+  phone_norm text,
+  email_norm text,
+  status text not null default 'new' check (status in ('new', 'converted')),
+  created_at timestamptz not null default now(),
+  check (phone_norm is not null or email_norm is not null)
+);
+
+create table leads (
+  id bigserial primary key,
+  prospect_id bigint unique references prospects(id),
+  name text,
+  company text,
+  phone_norm text,
+  email_norm text,
+  stage text not null default 'new' check (stage in ('new', 'contacted', 'qualified', 'proposal', 'won', 'lost')),
+  owner_id int references agents(id),
+  source text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- One row per phone number or email address in the whole desk. A prospect or a lead owns it, never both,
+-- and converting moves the claim, so the same person can not exist twice under any spelling.
+create table identities (
+  kind text not null check (kind in ('phone', 'email')),
+  value text not null,
+  prospect_id bigint references prospects(id),
+  lead_id bigint references leads(id),
+  primary key (kind, value),
+  check (num_nonnulls(prospect_id, lead_id) = 1)
+);
+
+create table lead_notes (
+  id bigserial primary key,
+  lead_id bigint not null references leads(id),
+  author_id int not null references agents(id),
+  body text not null check (length(btrim(body)) > 0),
+  created_at timestamptz not null default now()
+);
+
+create table callbacks (
+  id bigserial primary key,
+  lead_id bigint not null references leads(id),
+  owner_id int references agents(id),
+  due_at timestamptz not null,
+  reason text not null default '',
+  created_at timestamptz not null default now(),
+  done_at timestamptz
+);
+-- at most one open callback per lead: scheduling again moves it
+create unique index one_open_callback_per_lead on callbacks(lead_id) where done_at is null;
+create index callbacks_due on callbacks(due_at) where done_at is null;
+
+create table lead_events (
+  id bigserial primary key,
+  lead_id bigint not null references leads(id),
+  kind text not null,
+  detail jsonb not null default '{}',
+  at timestamptz not null default now()
+);
+
+create function refuse_change() returns trigger language plpgsql as $$
+begin
+  raise exception '% is append only', tg_table_name using errcode = 'restrict_violation';
+end $$;
+
+create trigger lead_notes_append_only before update or delete on lead_notes
+  for each row execute function refuse_change();
+create trigger lead_events_append_only before update or delete on lead_events
+  for each row execute function refuse_change();
+
+create index leads_phone_tail on leads (right(phone_norm, 4));
+create index prospects_phone_tail on prospects (right(phone_norm, 4));

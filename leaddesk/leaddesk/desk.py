@@ -1,0 +1,253 @@
+"""The lead desk: import a CSV, keep duplicates out, search by phone, convert a prospect to a lead and work it.
+
+Connections are psycopg 3 with autocommit on; every operation is its own transaction. The database holds the
+rules (unique identities, stage list, one open callback per lead, append only notes and events); this module
+adds the readable errors and the stage graph.
+"""
+from __future__ import annotations
+
+import csv
+import io
+import json
+import re
+from datetime import datetime
+
+import psycopg
+from psycopg import errors
+
+from .normalise import normalise_email, normalise_phone
+
+STAGES = ("new", "contacted", "qualified", "proposal", "won", "lost")
+NEXT_STAGES = {
+    "new": {"contacted"},
+    "contacted": {"qualified", "lost"},
+    "qualified": {"proposal", "lost"},
+    "proposal": {"won", "lost"},
+    "lost": {"contacted"},   # a lost lead can be reopened
+    "won": set(),
+}
+ALIASES = {
+    "name": ("name", "full name", "fullname", "contact", "contact name"),
+    "company": ("company", "organisation", "organization", "business"),
+    "phone": ("phone", "mobile", "cell", "phone number", "mobile number", "contact number"),
+    "email": ("email", "e-mail", "email address"),
+}
+
+
+class DeskError(Exception):
+    """A refusal with a message a person can act on."""
+
+
+def connect(url: str) -> psycopg.Connection:
+    conn = psycopg.connect(url, autocommit=True)
+    conn.execute("set search_path to leaddesk")
+    return conn
+
+
+def _event(conn, lead_id: int, kind: str, **detail) -> None:
+    conn.execute("insert into lead_events(lead_id, kind, detail) values (%s,%s,%s)", (lead_id, kind, json.dumps(detail)))
+
+
+def _column(header: list[str], key: str):
+    lowered = {h.strip().lower(): h for h in header}
+    for alias in ALIASES[key]:
+        if alias in lowered:
+            return lowered[alias]
+    return None
+
+
+def import_csv(conn, text: str, source: str, region: str = "PH") -> dict:
+    """Load prospects from CSV text. A row whose phone or email is already known, in the file or in the desk,
+    is skipped whole; the rest of the file still loads. Returns the batch counts."""
+    reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))
+    header = reader.fieldnames or []
+    cols = {k: _column(header, k) for k in ALIASES}
+    if not cols["phone"] and not cols["email"]:
+        raise DeskError("the file needs a phone or an email column")
+    counts = {"total": 0, "created": 0, "duplicate_in_file": 0, "duplicate_existing": 0, "invalid": 0}
+    seen: set[tuple[str, str]] = set()
+    batch_id = conn.execute("insert into import_batches(source, region) values (%s,%s) returning id",
+                            (source, region)).fetchone()[0]
+    for row in reader:
+        if not any((v or "").strip() for v in row.values()):
+            continue
+        counts["total"] += 1
+        phone = normalise_phone(row.get(cols["phone"]) if cols["phone"] else None, region)
+        email = normalise_email(row.get(cols["email"]) if cols["email"] else None)
+        if phone is None and email is None:
+            counts["invalid"] += 1
+            continue
+        keys = [k for k in (("phone", phone), ("email", email)) if k[1]]
+        if any(k in seen for k in keys):
+            counts["duplicate_in_file"] += 1
+            continue
+        try:
+            with conn.transaction():
+                pid = conn.execute(
+                    "insert into prospects(batch_id, name, company, phone_norm, email_norm) values (%s,%s,%s,%s,%s) "
+                    "returning id",
+                    (batch_id, (row.get(cols["name"]) or "").strip() or None if cols["name"] else None,
+                     (row.get(cols["company"]) or "").strip() or None if cols["company"] else None,
+                     phone, email)).fetchone()[0]
+                for kind, value in keys:
+                    conn.execute("insert into identities(kind, value, prospect_id) values (%s,%s,%s)", (kind, value, pid))
+        except errors.UniqueViolation:
+            counts["duplicate_existing"] += 1
+            seen.update(keys)
+            continue
+        seen.update(keys)
+        counts["created"] += 1
+    conn.execute("update import_batches set total=%s, created=%s, duplicate_in_file=%s, duplicate_existing=%s, "
+                 "invalid=%s where id=%s", (counts["total"], counts["created"], counts["duplicate_in_file"],
+                                            counts["duplicate_existing"], counts["invalid"], batch_id))
+    return {"batch_id": batch_id, **counts}
+
+
+def search(conn, query: str, region: str = "PH", limit: int = 20) -> list[dict]:
+    """Find leads and prospects by the end of a phone number (any spelling, at least 4 digits), or by text in
+    the name, company or email. The text is matched literally: % and _ are not wildcards. A converted prospect
+    is not listed: its lead is the live record."""
+    query = (query or "").strip()
+    if not query:
+        return []
+    digits = "".join(c for c in query if c.isdigit())
+    numberish = re.fullmatch(r"[\d\s()+\-.]+", query) is not None
+    full_number = normalise_phone(query, region) if numberish else None
+    like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    rows = []
+    for kind, table in (("lead", "leads"), ("prospect", "prospects")):
+        extra = "stage" if kind == "lead" else "status"
+        sql = (f"select id, name, company, phone_norm, email_norm, {extra} as state from {table} where "
+               "(name ilike %(like)s or company ilike %(like)s or email_norm ilike %(like)s")
+        params = {"like": like, "limit": limit}
+        if numberish and len(digits) >= 4:
+            sql += " or right(phone_norm, %(n)s) = %(digits)s or phone_norm = %(norm)s"
+            params.update(n=len(digits), digits=digits, norm=full_number or "")
+        sql += ")" + (" and status = 'new'" if kind == "prospect" else "") + " order by id limit %(limit)s"
+        for r in conn.execute(sql, params).fetchall():
+            rows.append({"kind": kind, "id": r[0], "name": r[1], "company": r[2], "phone": r[3], "email": r[4], "state": r[5]})
+    return rows[:limit]
+
+
+def convert(conn, prospect_id: int, owner_id: int | None = None) -> tuple[int, bool]:
+    """Turn a prospect into a lead. Returns (lead_id, created). Converting twice returns the same lead."""
+    with conn.transaction():
+        row = conn.execute("select id, name, company, phone_norm, email_norm, status, "
+                           "(select source from import_batches b where b.id = batch_id) "
+                           "from prospects where id=%s for update", (prospect_id,)).fetchone()
+        if row is None:
+            raise DeskError(f"no prospect {prospect_id}")
+        if row[5] == "converted":
+            return conn.execute("select id from leads where prospect_id=%s", (prospect_id,)).fetchone()[0], False
+        if owner_id is not None:
+            _check_agent(conn, owner_id)
+        lead_id = conn.execute(
+            "insert into leads(prospect_id, name, company, phone_norm, email_norm, owner_id, source) "
+            "values (%s,%s,%s,%s,%s,%s,%s) returning id", (row[0], row[1], row[2], row[3], row[4], owner_id, row[6])
+        ).fetchone()[0]
+        conn.execute("update identities set lead_id=%s, prospect_id=null where prospect_id=%s", (lead_id, prospect_id))
+        conn.execute("update prospects set status='converted' where id=%s", (prospect_id,))
+        _event(conn, lead_id, "converted", prospect_id=prospect_id, owner_id=owner_id)
+        return lead_id, True
+
+
+def _check_agent(conn, agent_id: int) -> None:
+    row = conn.execute("select active from agents where id=%s", (agent_id,)).fetchone()
+    if row is None:
+        raise DeskError(f"no agent {agent_id}")
+    if not row[0]:
+        raise DeskError(f"agent {agent_id} is not active")
+
+
+def assign(conn, lead_id: int, agent_id: int) -> None:
+    with conn.transaction():
+        _check_agent(conn, agent_id)
+        old = conn.execute("select owner_id from leads where id=%s for update", (lead_id,)).fetchone()
+        if old is None:
+            raise DeskError(f"no lead {lead_id}")
+        conn.execute("update leads set owner_id=%s, updated_at=now() where id=%s", (agent_id, lead_id))
+        _event(conn, lead_id, "assigned", from_owner=old[0], to_owner=agent_id)
+
+
+def set_stage(conn, lead_id: int, stage: str) -> None:
+    if stage not in STAGES:
+        raise DeskError(f"unknown stage {stage!r}")
+    with conn.transaction():
+        row = conn.execute("select stage from leads where id=%s for update", (lead_id,)).fetchone()
+        if row is None:
+            raise DeskError(f"no lead {lead_id}")
+        if stage not in NEXT_STAGES[row[0]]:
+            raise DeskError(f"a lead in {row[0]} can not go to {stage}")
+        conn.execute("update leads set stage=%s, updated_at=now() where id=%s", (stage, lead_id))
+        if stage in ("won", "lost"):
+            conn.execute("update callbacks set done_at=now() where lead_id=%s and done_at is null", (lead_id,))
+        _event(conn, lead_id, "stage", from_stage=row[0], to_stage=stage)
+
+
+def add_note(conn, lead_id: int, author_id: int, body: str) -> int:
+    if not (body or "").strip():
+        raise DeskError("a note needs text")
+    with conn.transaction():
+        _check_agent(conn, author_id)
+        if conn.execute("select 1 from leads where id=%s", (lead_id,)).fetchone() is None:
+            raise DeskError(f"no lead {lead_id}")
+        note_id = conn.execute("insert into lead_notes(lead_id, author_id, body) values (%s,%s,%s) returning id",
+                               (lead_id, author_id, body.strip())).fetchone()[0]
+        _event(conn, lead_id, "note", note_id=note_id, author_id=author_id)
+        return note_id
+
+
+def schedule_callback(conn, lead_id: int, due_at: datetime, owner_id: int | None = None, reason: str = "") -> int:
+    """Set the lead's callback. A lead has at most one open callback; scheduling again moves it."""
+    if due_at.tzinfo is None:
+        raise DeskError("a callback time needs a time zone")
+    with conn.transaction():
+        row = conn.execute("select stage, owner_id from leads where id=%s for update", (lead_id,)).fetchone()
+        if row is None:
+            raise DeskError(f"no lead {lead_id}")
+        if row[0] in ("won", "lost"):
+            raise DeskError(f"a lead in {row[0]} takes no callback")
+        who = owner_id if owner_id is not None else row[1]
+        if who is not None:
+            _check_agent(conn, who)
+        open_cb = conn.execute("select id from callbacks where lead_id=%s and done_at is null", (lead_id,)).fetchone()
+        if open_cb:
+            conn.execute("update callbacks set due_at=%s, owner_id=%s, reason=%s where id=%s",
+                         (due_at, who, reason, open_cb[0]))
+            cb_id = open_cb[0]
+        else:
+            cb_id = conn.execute("insert into callbacks(lead_id, owner_id, due_at, reason) values (%s,%s,%s,%s) "
+                                 "returning id", (lead_id, who, due_at, reason)).fetchone()[0]
+        _event(conn, lead_id, "callback_set", callback_id=cb_id, due_at=due_at.isoformat())
+        return cb_id
+
+
+def due_callbacks(conn, now: datetime, owner_id: int | None = None, limit: int = 50) -> list[dict]:
+    """Open callbacks due at or before `now`, oldest first."""
+    sql = ("select c.id, c.lead_id, c.owner_id, c.due_at, c.reason, l.name from callbacks c "
+           "join leads l on l.id = c.lead_id where c.done_at is null and c.due_at <= %s")
+    params: list = [now]
+    if owner_id is not None:
+        sql += " and c.owner_id = %s"
+        params.append(owner_id)
+    sql += " order by c.due_at, c.id limit %s"
+    params.append(limit)
+    return [dict(zip(("id", "lead_id", "owner_id", "due_at", "reason", "name"), r))
+            for r in conn.execute(sql, params).fetchall()]
+
+
+def complete_callback(conn, callback_id: int, now: datetime) -> bool:
+    """True when this call closed it; False when it was already done."""
+    with conn.transaction():
+        row = conn.execute("update callbacks set done_at=%s where id=%s and done_at is null returning lead_id",
+                           (now, callback_id)).fetchone()
+        if row:
+            _event(conn, row[0], "callback_done", callback_id=callback_id)
+        return row is not None
+
+
+def pipeline_counts(conn) -> dict[str, int]:
+    counts = {s: 0 for s in STAGES}
+    for stage, n in conn.execute("select stage, count(*) from leads group by stage").fetchall():
+        counts[stage] = n
+    return counts

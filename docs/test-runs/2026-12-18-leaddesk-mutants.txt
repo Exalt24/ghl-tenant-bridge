@@ -1,0 +1,37 @@
+date: 2026-12-18
+command: python mutants.py (copies the lead desk, breaks one guard per mutant, suite must go red; Postgres 17.12, Python 3.13.14)
+
+caught   phone: leading 0 kept after the country code
+caught   phone: 00 prefix not read as a country code
+caught   phone: length and leading zero not checked
+caught   email: not lower cased
+caught   import: duplicates inside the file not caught
+caught   import: a row already on the desk aborts the batch
+caught   import: a row with no usable key is stored
+caught   import: a file with no phone or email column accepted
+caught   search: one digit matches a number
+caught   search: last digits of a number not matched
+caught   search: percent sign is a wildcard
+caught   search: converted prospect listed beside its lead
+caught   convert: converting twice makes a second lead
+caught   convert: prospect row not locked
+caught   convert: claim not moved off the prospect
+caught   agents: an inactive agent can be used
+caught   stage: any jump allowed
+caught   stage: closing a lead leaves its callback open
+caught   note: blank text reaches the database
+caught   callback: a time without a zone accepted
+caught   callback: a closed lead takes a callback
+caught   callback: scheduling again makes a second open callback
+caught   callback: due exactly now not listed
+caught   callback: agent filter ignored
+caught   callback: completing twice reports success
+caught   database: a number or email can be claimed twice
+caught   database: an identity can belong to a prospect and a lead
+caught   database: two open callbacks per lead
+caught   database: notes can be deleted
+caught   database: events can be rewritten
+caught   database: any stage text accepted
+caught   database: blank note accepted
+32 of 32 breakages caught
+
