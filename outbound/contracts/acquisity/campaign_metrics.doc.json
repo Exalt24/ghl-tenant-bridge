@@ -1,0 +1,15 @@
+{
+  "data": {
+    "metrics": {
+      "emailsSentCount": 1200,
+      "replyCount": 48,
+      "uniqueReplyCount": 40,
+      "bouncedCount": 12,
+      "openRate": 0.45,
+      "replyRate": 0.033,
+      "bounceRate": 0.01,
+      "totalMeetingBooked": 4
+    },
+    "steps": []
+  }
+}

@@ -24,6 +24,8 @@ ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
 LITERAL_SECRET_KEYS = {"api_key", "apikey", "key", "token", "secret", "password", "access_token", "bearer"}
 ALLOWED = {
     "instantly": {"base_url", "api_key_env"},
+    "smartlead": {"base_url", "api_key_env"},
+    "acquisity": {"base_url", "api_key_env", "workspace_id_env"},
     "verifier": {"vendor", "api_key_env", "base_url", "single_call_cap"},
     "enrichment": {"api_key_env", "base_url", "run_cap"},
     "highlevel": {"base_url", "token_env", "location_id_env", "pipeline_id_env", "stage_id_env"},
@@ -36,6 +38,8 @@ ALLOWED = {
 @dataclass
 class Config:
     instantly: dict[str, Any] = field(default_factory=dict)
+    smartlead: dict[str, Any] = field(default_factory=dict)
+    acquisity: dict[str, Any] = field(default_factory=dict)
     verifier: dict[str, Any] = field(default_factory=dict)
     enrichment: dict[str, Any] = field(default_factory=dict)
     highlevel: dict[str, Any] = field(default_factory=dict)
@@ -82,6 +86,13 @@ def parse_config(raw: Any) -> Config:
     if "instantly" in raw:
         _env_name("instantly", raw["instantly"], "api_key_env", required=True)
         cfg.instantly = dict(raw["instantly"])
+    if "smartlead" in raw:
+        _env_name("smartlead", raw["smartlead"], "api_key_env", required=True)
+        cfg.smartlead = dict(raw["smartlead"])
+    if "acquisity" in raw:
+        _env_name("acquisity", raw["acquisity"], "api_key_env", required=True)
+        _env_name("acquisity", raw["acquisity"], "workspace_id_env", required=True)
+        cfg.acquisity = dict(raw["acquisity"])
     if "verifier" in raw:
         v = raw["verifier"]
         if v.get("vendor") not in VENDORS:

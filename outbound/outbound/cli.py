@@ -8,6 +8,13 @@
     warmup      a warmup ramp and the capacity it gives
     report      the weekly report (text and CSV) from Instantly analytics, live or from a saved answer
     triage      classify replies and route them: interested to HighLevel, unsubscribes to the suppression list
+    smartlead-create    a Smartlead campaign as a draft: steps, inboxes, leads (starts only with --start)
+    smartlead-accounts  the connected Smartlead inboxes, their limits and any failing connection
+    smartlead-stats     the counts of one Smartlead campaign
+    acquisity-create    an Acquisity campaign as a draft with steps and leads, then what is still missing (never launches)
+    acquisity-stats     the numbers of one Acquisity campaign
+    webhook-event       verify one saved Smartlead or Acquisity delivery and act on it
+    webhook-serve       receive Smartlead or Acquisity deliveries over HTTP
 
 Exit codes: 0 done, 1 a check found a problem, 2 a configuration or usage error.
 """
@@ -22,11 +29,16 @@ import os
 import sys
 from datetime import date, timedelta
 from pathlib import Path
-from . import dns_check, enrich, hygiene, redact, report, warmup
+from typing import Any
+
+from . import acquisity, dns_check, enrich, hygiene, redact, report, smartlead, warmup, webhooks
+from .acquisity import Acquisity
 from .config import Config, load_config
 from .highlevel import HighLevel, Ledger, route_replies
 from .http import ConfigError, VendorError
 from .instantly import Instantly, parse_campaign_stats, parse_reply, total_uploaded
+from .sequence import load_steps
+from .smartlead import Smartlead
 from .suppression import Suppression
 from .verify import make_verifier, verify_many
 
@@ -193,6 +205,143 @@ def cmd_triage(args: argparse.Namespace) -> int:
     return 1 if s.failed else 0
 
 
+def _smartlead(cfg: Config) -> Smartlead:
+    if not cfg.smartlead:
+        raise ConfigError("the config has no smartlead section")
+    return Smartlead.from_env(cfg.smartlead["api_key_env"], base_url=cfg.smartlead.get("base_url") or smartlead.BASE_URL, live=_live())
+
+
+def _acquisity(cfg: Config) -> Acquisity:
+    if not cfg.acquisity:
+        raise ConfigError("the config has no acquisity section")
+    a = cfg.acquisity
+    return Acquisity.from_env(a["api_key_env"], a["workspace_id_env"], base_url=a.get("base_url") or acquisity.BASE_URL, live=_live())
+
+
+def _print_batches(results: list) -> int:
+    for r in results:
+        note = f" error={r.error}" if r.error else ""
+        print(f"batch {r.index}: sent {r.sent}" + (f" uploaded {r.uploaded} duplicates {r.duplicates} invalid {r.invalid} blocked {r.blocked}" if hasattr(r, "uploaded") else f" {r.status} {r.dispatch_status}".rstrip()) + note)
+    return 1 if any(r.error for r in results) else 0
+
+
+def cmd_smartlead_create(args: argparse.Namespace) -> int:
+    cfg = _config(args)
+    steps = load_steps(args.sequence) if args.sequence else None
+    rows = hygiene.read_csv(args.leads)[0] if args.leads else None
+    account_ids = [int(x) for x in args.account_ids.split(",") if x.strip()] if args.account_ids else []
+    client = _smartlead(cfg)
+    campaign = client.create_campaign(args.name)
+    print(f"campaign {campaign.id} ({campaign.name}) created as a draft")
+    code = 0
+    if steps:
+        client.set_sequence(campaign.id, steps)
+        print(f"saved {len(steps)} step(s)")
+    if account_ids:
+        print(f"attached {client.attach_email_accounts(campaign.id, account_ids)} inbox(es)")
+    if rows:
+        results = client.add_leads(campaign.id, rows, batch_size=args.batch_size, key_prefix=args.key_prefix)
+        code = _print_batches(results)
+        print(f"uploaded {smartlead.total_uploaded(results)} of {len(rows)}")
+    if args.start:
+        client.set_status(campaign.id, "START")
+        print("started: Smartlead will send to the leads on its schedule")
+    else:
+        print("not started: it stays a draft until you run this with --start")
+    return code
+
+
+def cmd_smartlead_accounts(args: argparse.Namespace) -> int:
+    accounts = _smartlead(_config(args)).list_email_accounts(page_size=args.page_size)
+    print(f"{'id':>8}  {'address':<34}{'type':<10}{'per day':>8}{'today':>7}  {'warmup':<10}{'smtp':<6}imap")
+    for a in accounts:
+        print(f"{a.id:>8}  {a.from_email:<34}{a.kind:<10}{a.daily_limit:>8}{a.sent_today:>7}  {a.warmup_status:<10}{'ok' if a.smtp_ok else 'FAIL':<6}{'ok' if a.imap_ok else 'FAIL'}")
+    broken = [a for a in accounts if not (a.smtp_ok and a.imap_ok)]
+    print(f"{len(accounts)} inbox(es), {len(broken)} with a failing connection, {sum(a.daily_limit for a in accounts)} sends a day in all")
+    return 1 if broken else 0
+
+
+def cmd_smartlead_stats(args: argparse.Namespace) -> int:
+    s = _smartlead(_config(args)).campaign_stats(args.campaign_id)
+    print(f"{s.name} ({s.status}): leads {s.leads}, sent {s.sent}, opened {s.opened}, clicked {s.clicked}, replied {s.replied}, interested {s.interested}, bounced {s.bounced}, unsubscribed {s.unsubscribed}")
+    return 0
+
+
+def cmd_acquisity_create(args: argparse.Namespace) -> int:
+    cfg = _config(args)
+    steps = load_steps(args.sequence) if args.sequence else None
+    rows = hygiene.read_csv(args.leads)[0] if args.leads else None
+    client = _acquisity(cfg)
+    campaign_id = client.create_campaign(args.name)
+    print(f"campaign {campaign_id} created as a draft")
+    code = 0
+    if steps:
+        client.set_sequence(campaign_id, steps)
+        print(f"saved {len(steps)} step(s)")
+    if rows:
+        results = client.add_leads(campaign_id, rows, batch_size=args.batch_size, key_prefix=args.key_prefix)
+        code = _print_batches(results)
+    ready = client.validate(campaign_id)
+    print("ready to launch" if ready.ready else "not ready, missing: " + ", ".join(ready.missing))
+    print("not launched: this command never launches a campaign, launch it in Acquisity")
+    return code
+
+
+def cmd_acquisity_stats(args: argparse.Namespace) -> int:
+    m = _acquisity(_config(args)).metrics(args.campaign_id)
+    print(f"sent {m.sent}, replies {m.replies} ({m.unique_replies} unique), bounced {m.bounced}, meetings {m.meetings}, open rate {m.open_rate:.1%}, reply rate {m.reply_rate:.1%}, bounce rate {m.bounce_rate:.1%}")
+    return 0
+
+
+def _receiver(args: argparse.Namespace, cfg: Config, clock: Any = None) -> tuple[webhooks.Receiver, Suppression, str]:
+    secret = os.environ.get(args.secret_env, "")
+    if not secret:
+        raise ConfigError(f"the environment variable {args.secret_env} is not set")
+    redact.register(secret)
+    sup_path = args.suppression or cfg.suppression_path
+    sup = Suppression.load(sup_path, strip_plus=cfg.hygiene.strip_plus)
+    ledger = Ledger(args.ledger or cfg.ledger_path)
+    h = cfg.highlevel
+    hl = None
+    if h and not args.no_highlevel:
+        hl = HighLevel.from_env(
+            token_env=h["token_env"], location_env=h["location_id_env"], pipeline_env=h["pipeline_id_env"], stage_env=h.get("stage_id_env"), base_url=h.get("base_url") or "https://services.leadconnectorhq.com", live=_live()
+        )
+    kw: dict[str, Any] = {"clock": clock} if clock else {}
+    return webhooks.Receiver(args.vendor, secret, ledger, sup, hl, on_change=lambda: sup.save(sup_path), **kw), sup, sup_path
+
+
+def cmd_webhook_event(args: argparse.Namespace) -> int:
+    cfg = _config(args)
+    raw = Path(args.payload).read_bytes()  # the bytes exactly as they arrived: the signature is over them
+    headers = json.loads(Path(args.headers).read_text(encoding="utf-8"))
+    when = float(args.at) if args.at else None
+    receiver, sup, sup_path = _receiver(args, cfg, (lambda: when) if when is not None else None)
+    try:
+        status, body = receiver.handle(headers, raw)
+    finally:
+        sup.save(sup_path)
+        receiver.ledger.close()
+    print(f"{status} {json.dumps(body, sort_keys=True)}")
+    return 0 if status == 200 else 1
+
+
+def cmd_webhook_serve(args: argparse.Namespace) -> int:
+    cfg = _config(args)
+    receiver, sup, sup_path = _receiver(args, cfg)
+    server = webhooks.make_server(receiver, args.host, args.port, live=_live())
+    print(f"receiving {args.vendor} events on http://{args.host}:{server.server_port}/ (Ctrl+C stops it)", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+        sup.save(sup_path)
+        receiver.ledger.close()
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="outbound", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--config", help="JSON config with the names of the environment variables that hold each key")
@@ -265,6 +414,52 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--ledger")
     t.add_argument("--no-highlevel", action="store_true")
     t.set_defaults(func=cmd_triage)
+
+    sc = sub.add_parser("smartlead-create", help="a Smartlead campaign as a draft, with its steps, inboxes and leads")
+    sc.add_argument("--name", required=True)
+    sc.add_argument("--sequence", help="JSON file of steps: delay_days, subject, body")
+    sc.add_argument("--leads", help="a cleaned CSV to upload")
+    sc.add_argument("--account-ids", help="comma separated Smartlead email account ids to attach")
+    sc.add_argument("--batch-size", type=int, default=500)
+    sc.add_argument("--key-prefix", default="outbound")
+    sc.add_argument("--start", action="store_true", help="start sending (without it the campaign stays a draft)")
+    sc.set_defaults(func=cmd_smartlead_create)
+
+    sa = sub.add_parser("smartlead-accounts", help="the connected Smartlead inboxes and their limits")
+    sa.add_argument("--page-size", type=int, default=100)
+    sa.set_defaults(func=cmd_smartlead_accounts)
+
+    ss = sub.add_parser("smartlead-stats", help="the counts of one Smartlead campaign")
+    ss.add_argument("--campaign-id", type=int, required=True)
+    ss.set_defaults(func=cmd_smartlead_stats)
+
+    ac = sub.add_parser("acquisity-create", help="an Acquisity campaign as a draft, with its steps and leads, then its readiness (never launches)")
+    ac.add_argument("--name", required=True)
+    ac.add_argument("--sequence", help="JSON file of steps: delay_days, subject, body")
+    ac.add_argument("--leads", help="a cleaned CSV to upload")
+    ac.add_argument("--batch-size", type=int, default=500)
+    ac.add_argument("--key-prefix", default="outbound")
+    ac.set_defaults(func=cmd_acquisity_create)
+
+    ast_ = sub.add_parser("acquisity-stats", help="the numbers of one Acquisity campaign")
+    ast_.add_argument("--campaign-id", required=True)
+    ast_.set_defaults(func=cmd_acquisity_stats)
+
+    for name, func, text in (("webhook-event", cmd_webhook_event, "verify and act on one saved Smartlead or Acquisity delivery"), ("webhook-serve", cmd_webhook_serve, "receive Smartlead or Acquisity deliveries over HTTP")):
+        w_ = sub.add_parser(name, help=text)
+        w_.add_argument("--vendor", choices=webhooks.VENDORS, required=True)
+        w_.add_argument("--secret-env", required=True, help="the NAME of the environment variable that holds the signing secret")
+        w_.add_argument("--suppression")
+        w_.add_argument("--ledger")
+        w_.add_argument("--no-highlevel", action="store_true")
+        if name == "webhook-event":
+            w_.add_argument("--payload", required=True, help="the delivery body exactly as received")
+            w_.add_argument("--headers", required=True, help="the delivery headers as a JSON object")
+            w_.add_argument("--at", help="the unix time to check the signature against (default: now), to replay an old delivery")
+        else:
+            w_.add_argument("--host", default="127.0.0.1")
+            w_.add_argument("--port", type=int, default=8787)
+        w_.set_defaults(func=func)
     return p
 
 

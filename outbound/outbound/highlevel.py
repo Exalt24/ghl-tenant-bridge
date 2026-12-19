@@ -119,7 +119,8 @@ class Ledger:
     """What happened to each reply, one row per reply id. The primary key is the idempotency."""
 
     def __init__(self, path: str | Path = ":memory:") -> None:
-        self.db = sqlite3.connect(str(path), isolation_level=None)
+        # check_same_thread is off because the webhook receiver opens the ledger in one thread and serves from another; it holds a lock around each delivery
+        self.db = sqlite3.connect(str(path), isolation_level=None, check_same_thread=False)
         self.db.execute(
             "CREATE TABLE IF NOT EXISTS routed (reply_id TEXT PRIMARY KEY, category TEXT NOT NULL, state TEXT NOT NULL, "
             "contact_id TEXT, opportunity_id TEXT, reason TEXT, updated_at REAL NOT NULL)"

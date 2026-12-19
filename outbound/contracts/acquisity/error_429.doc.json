@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "rate_limited",
+    "message": "Too many requests.",
+    "requestId": "5f0a7b2e-0a58-4f5b-9a3d-2b1f6d0c9e11"
+  }
+}

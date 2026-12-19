@@ -1,0 +1,15 @@
+{
+  "ok": true,
+  "upload_count": 7,
+  "total_leads": 10,
+  "already_added_to_campaign": 1,
+  "duplicate_count": 1,
+  "invalid_email_count": 1,
+  "invalid_emails": ["bad-address"],
+  "block_count": 1,
+  "unsubscribed_leads": [],
+  "bounce_count": 0,
+  "skipped_in_other_campaign_count": 0,
+  "is_lead_limit_exhausted": false,
+  "lead_import_stopped_count": 0
+}

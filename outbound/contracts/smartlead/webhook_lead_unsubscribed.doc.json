@@ -1,0 +1,8 @@
+{
+  "event_type": "LEAD_UNSUBSCRIBED",
+  "lead_email": "owner@example.com",
+  "lead_name": "Sam Owner",
+  "campaign_name": "Kitchen remodelers",
+  "campaign_id": 123,
+  "unsubscribed_client_id_map": null
+}

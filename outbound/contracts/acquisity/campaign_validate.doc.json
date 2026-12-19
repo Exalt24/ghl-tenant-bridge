@@ -1,0 +1,10 @@
+{
+  "data": {
+    "ready": false,
+    "failures": [
+      { "rule": "leads_missing", "message": "Add at least one lead." },
+      { "rule": "sequence_missing", "message": "Add at least one email step." },
+      { "rule": "sending_accounts_missing", "message": "Connect a sending account." }
+    ]
+  }
+}

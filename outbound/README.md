@@ -1,8 +1,8 @@
 # outbound
 
-Command line tools for the work behind a cold email program in Instantly.ai: list hygiene, prospect enrichment and segments, address verification, batch upload, DNS and warmup checks, the weekly report and reply routing into HighLevel. Python standard library only, built and tested against stand-in servers written from the vendor documentation.
+Command line tools for the work behind a cold email program in Instantly.ai, Smartlead or Acquisity: list hygiene, prospect enrichment and segments, address verification, batch upload, DNS and warmup checks, the weekly report, reply routing into HighLevel, and campaign creation, sequences, leads, stats and reply webhooks for Smartlead and Acquisity. Python standard library only, built and tested against stand-in servers written from the vendor documentation.
 
-The full guide, with every command, the verdict mappings, the sources with their read date and a measured run, is [docs/cold-email-ops.md](../docs/cold-email-ops.md). The commands have not been run against a real Instantly, MillionVerifier, NeverBounce, ZeroBounce, Hunter or HighLevel account. The one hand run test campaign in the guide went through the Instantly web app on a free trial, to my own inboxes, and carries no reply rate.
+The full guide, with every command, the verdict mappings, the sources with their read date and a measured run, is [docs/cold-email-ops.md](../docs/cold-email-ops.md). The commands have not been run against a real Instantly, MillionVerifier, NeverBounce, ZeroBounce, Hunter, HighLevel or Smartlead account. The one hand run test campaign in the guide went through the Instantly web app on a free trial, to my own inboxes, and carries no reply rate. The Acquisity client was run on 2026-12-19 against a free Acquisity workspace for its read calls, and its one campaign creation was refused by the service because sending was not set up; the Smartlead free trial sign-up stopped at a human check, so no Smartlead account exists.
 
 ## Tools
 
@@ -13,6 +13,9 @@ The full guide, with every command, the verdict mappings, the sources with their
 - `dns-check` and `warmup`: SPF, DKIM, DMARC and MX rules, and a daily send ramp that never passes a stated limit.
 - `report`: sends, bounce rate, reply rate and booked leads per campaign as text and CSV, with an alert above 2 percent bounce.
 - `triage`: classifies replies, sends interested ones to HighLevel as a contact and an opportunity once per reply id, and writes unsubscribes to the suppression list.
+- `smartlead-create`, `smartlead-accounts`, `smartlead-stats`: a Smartlead draft campaign with its sequence, inboxes and leads in batches of up to 1000 with an idempotency key each, the connected inboxes, and the campaign counts. The campaign starts only with `--start`.
+- `acquisity-create`, `acquisity-stats`: an Acquisity draft campaign through its asynchronous operations API (poll with backoff, a timed out batch never resent), a readiness report and the metrics. It has no launch call.
+- `webhook-event`, `webhook-serve`: Smartlead and Acquisity reply and unsubscribe events, signature checked over the raw bytes inside a five minute window, routed once per event id through the same ledger and suppression list as `triage`.
 
 ## Run it
 
@@ -28,7 +31,7 @@ Expected: the suite passes, and the last command prints a ramp from 5 to 40 emai
 
 ## Tests
 
-`python -m pytest -q` runs the suite against six stand-in HTTP servers, each with a positive control first, and seeded property tests for the cleaner, the retry loop, batching and routing. `python tests/mutants.py` breaks one guard per mutant and requires the suite to go red. The measured counts and their date are in the [guide](../docs/cold-email-ops.md#tests).
+`python -m pytest -q` runs the suite against eight stand-in HTTP servers, each with a positive control first, and seeded property tests for the cleaner, the retry loop, batching and routing. `python tests/mutants.py` breaks one guard per mutant and requires the suite to go red. The measured counts and their date are in the [guide](../docs/cold-email-ops.md#tests).
 
 ## Limits
 

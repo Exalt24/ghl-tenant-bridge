@@ -18,7 +18,7 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # outbound/
 REPO = os.path.dirname(ROOT)
-JOBS = 4
+JOBS = int(os.environ.get("MUTANT_JOBS", "4"))
 
 # (name, file under outbound/outbound/, anchor found exactly once, replacement)
 MUTANTS = [
@@ -156,6 +156,94 @@ MUTANTS = [
     ("the enrichment run cap is not range checked", "config.py", 'raise ConfigError("enrichment.run_cap must be a whole number of at least 1")', "pass"),
     ("the suppression file is not saved after enrich", "cli.py", "    finally:\n        sup.save(sup_path)\n    out_names", "    finally:\n        pass\n    out_names"),
     ("enrich runs with no enrichment section", "cli.py", "    if not e:\n        raise ConfigError", "    if False:\n        raise ConfigError"),
+    # the shared campaign steps
+    ("the first step may wait", "sequence.py", "if number == 1 and delay != 0:", "if False:"),
+    ("a step with no subject is accepted", "sequence.py", "if not isinstance(subject, str) or not subject.strip():", "if False:"),
+    ("a step with no body is accepted", "sequence.py", "if not isinstance(body, str) or not body.strip():", "if False:"),
+    ("a sequence of any length is accepted", "sequence.py", "if len(items) > MAX_STEPS:", "if False:"),
+    ("a negative or odd wait is accepted", "sequence.py", "if isinstance(delay, bool) or not isinstance(delay, int) or not 0 <= delay <= MAX_DELAY_DAYS:", "if False:"),
+    # Smartlead client
+    ("smartlead 401 is not an auth error", "smartlead.py", "        if res.status == 401:", "        if False:"),
+    ("smartlead empty answer reads as an object", "smartlead.py", "        if not res.body.strip():", "        if False:"),
+    ("smartlead 409 is not waited out", "smartlead.py", "if res.status == 409 and key and attempt + 1 < CONFLICT_TRIES:", "if False:"),
+    ("smartlead sends no idempotency key", "smartlead.py", '        if key:\n            headers["X-Smartlead-Idempotency-Key"] = key', "        pass"),
+    ("smartlead campaign key ignores the name", "smartlead.py", 'key=idem_key("outbound-campaign", name.strip())', 'key=idem_key("outbound-campaign")'),
+    ("smartlead batch key ignores the addresses", "smartlead.py", 'key = idem_key(f"{key_prefix}-{campaign_id}-{index}", [lead["email"] for lead in chunk])', 'key = idem_key(f"{key_prefix}-{campaign_id}-{index}")'),
+    ("smartlead may skip the global block list", "smartlead.py", '"ignore_global_block_list": False', '"ignore_global_block_list": True'),
+    ("smartlead may skip the unsubscribe list", "smartlead.py", '"ignore_unsubscribe_list": False', '"ignore_unsubscribe_list": True'),
+    ("smartlead may skip the other campaigns check", "smartlead.py", '"ignore_duplicate_leads_in_other_campaign": False', '"ignore_duplicate_leads_in_other_campaign": True'),
+    ("smartlead uploads a lead with no email", "smartlead.py", '        if missing:\n            raise ValueError(f"{len(missing)} lead(s)', '        if False:\n            raise ValueError(f"{len(missing)} lead(s)'),
+    ("smartlead batch size is not bounded", "smartlead.py", "if not 1 <= batch_size <= MAX_BATCH:", "if False:"),
+    ("smartlead goes on after the lead allowance ends", "smartlead.py", "            if result.lead_limit_exhausted:\n                break", "            if False:\n                break"),
+    ("smartlead does not flag an exhausted allowance", "smartlead.py", 'result.lead_limit_exhausted = answer.get("is_lead_limit_exhausted") is True', "result.lead_limit_exhausted = False"),
+    ("smartlead goes on after a rejected key in a batch", "smartlead.py", 'if exc.kind in ("auth", "credits"):', "if False:"),
+    ("smartlead accepts an unknown webhook event", "smartlead.py", "if unknown or not events:", "if False:"),
+    ("smartlead accepts a plain http webhook address", "smartlead.py", 'if not url.startswith("https://") and not url.startswith("http://127.0.0.1") and not url.startswith("http://localhost"):', "if False:"),
+    ("smartlead accepts any status word", "smartlead.py", "if status not in STATUSES:", "if False:"),
+    ("smartlead drops an unknown column", "smartlead.py", "            custom[name] = str(value)", "            pass"),
+    ("smartlead keeps the phone column name", "smartlead.py", 'LEAD_ALIASES = {"phone": "phone_number", "phone_number": "phone_number", "company": "company_name"}', 'LEAD_ALIASES = {"phone_number": "phone_number", "company": "company_name"}'),
+    ("smartlead string counts read as zero", "smartlead.py", "if isinstance(value, str) and value.strip().isdigit():", "if False:"),
+    ("smartlead saves an empty sequence", "smartlead.py", '    if not steps:\n        raise ValueError("the sequence has no steps")', "    if False:\n        raise ValueError(\"the sequence has no steps\")"),
+    ("smartlead inbox page size is not bounded", "smartlead.py", "if not 1 <= page_size <= MAX_ACCOUNT_PAGE:", "if False:"),
+    ("smartlead reads only the first page of inboxes", "smartlead.py", "            if len(body) < page_size:\n                break", "            if True:\n                break"),
+    ("smartlead attaches an empty inbox list", "smartlead.py", '        if not account_ids:\n            raise ValueError("give at least one email account id")', '        if False:\n            raise ValueError("give at least one email account id")'),
+    ("the smartlead key is in repr", "smartlead.py", 'return f"Smartlead(base_url={self.base_url!r})"', 'return f"Smartlead({self._key})"'),
+    # Acquisity client
+    ("acquisity 403 is not an auth error", "acquisity.py", "        if res.status == 403:", "        if False:"),
+    ("an acquisity workspace id may hold a slash", "acquisity.py", 'if not workspace_id.strip() or "/" in workspace_id:', "if False:"),
+    ("acquisity sends no idempotency key", "acquisity.py", '        if key:\n            headers["Idempotency-Key"] = key', "        pass"),
+    ("a running acquisity operation reads as done", "acquisity.py", '        if op.status in RUNNING:\n            raise VendorError("server", self.vendor, f"operation {op.id} still', '        if False:\n            raise VendorError("server", self.vendor, f"operation {op.id} still'),
+    ("the acquisity poll wait never grows", "acquisity.py", "wait = min(wait * 2, POLL_CAP_S)", "wait = wait"),
+    ("the acquisity poll wait has no cap", "acquisity.py", "wait = min(wait * 2, POLL_CAP_S)", "wait = wait * 2"),
+    ("an acquisity Location for another operation is followed", "acquisity.py", "if op_id != op.id:", "if False:"),
+    ("a failed acquisity operation reads as success", "acquisity.py", '        if op.status == "failed":\n            raise VendorError(', '        if False:\n            raise VendorError('),
+    ("acquisity batch size is not bounded", "acquisity.py", "if not 1 <= batch_size <= MAX_BATCH:", "if False:"),
+    ("acquisity uploads a lead with no email", "acquisity.py", '        if missing:\n            raise ValueError(f"{len(missing)} lead(s)', '        if False:\n            raise ValueError(f"{len(missing)} lead(s)'),
+    ("a timed out acquisity batch is not recorded", "acquisity.py", '                    elif out.status == "needs_attention":', "                    elif False:"),
+    ("acquisity goes on after a rejected key in a batch", "acquisity.py", '                if exc.kind == "auth":\n                    raise', '                if False:\n                    raise'),
+    ("acquisity batch key ignores the addresses", "acquisity.py", 'key = idem_key(f"{key_prefix}-{index}", campaign_id, [lead["email"] for lead in chunk])', 'key = idem_key(f"{key_prefix}-{index}", campaign_id)'),
+    ("acquisity campaign key ignores the name", "acquisity.py", 'idem_key("outbound-campaign", self.workspace_id, name.strip())', 'idem_key("outbound-campaign", self.workspace_id)'),
+    ("acquisity uploads leads already in other campaigns", "acquisity.py", '"skipExistingInOtherCampaigns": True', '"skipExistingInOtherCampaigns": False'),
+    ("acquisity uploads previously contacted leads", "acquisity.py", '"includePreviouslyContacted": False', '"includePreviouslyContacted": True'),
+    ("acquisity step wait is always zero", "acquisity.py", '{"delayInDays": s.delay_days, "variants"', '{"delayInDays": 0, "variants"'),
+    ("acquisity is always ready", "acquisity.py", "return Readiness(data[\"ready\"], tuple(", "return Readiness(True, tuple("),
+    ("acquisity unique replies are all replies", "acquisity.py", 'unique_replies=_int(m.get("uniqueReplyCount"))', 'unique_replies=_int(m.get("replyCount"))'),
+    ("the acquisity webhook secret is not masked", "acquisity.py", "        redact.register(secret)", "        pass"),
+    ("the acquisity webhook secret is in repr", "acquisity.py", 'secret: str = field(default="", repr=False)', 'secret: str = field(default="")'),
+    ("acquisity accepts a plain http webhook address", "acquisity.py", 'if not url.startswith("https://") and not url.startswith("http://127.0.0.1") and not url.startswith("http://localhost"):', "if False:"),
+    ("the acquisity call window is not kept", "acquisity.py", "        self._window.take()", "        pass"),
+    ("an acquisity error message carries the vendor text", "acquisity.py", 'f"http {res.status}" + (f" {code}" if code else ""))', 'f"http {res.status} {res.text}")'),
+    # webhook receiver
+    ("a stale webhook timestamp is accepted", "webhooks.py", "if abs(now - stamp) > tolerance:", "if False:"),
+    ("the webhook clock window is one sided", "webhooks.py", "if abs(now - stamp) > tolerance:", "if now - stamp > tolerance:"),
+    ("a smartlead signature is not compared", "webhooks.py", "if not any(hmac.compare_digest(want, c) for c in candidates):", "if False:"),
+    ("an acquisity signature is not compared", "webhooks.py", "if not any(hmac.compare_digest(want, c) for c in v1):", "if False:"),
+    ("a smartlead signature leaves out the message id", "webhooks.py", 'want = base64.b64encode(hmac.new(key, f"{msg_id}.{ts}.".encode() + raw, hashlib.sha256).digest()).decode()', 'want = base64.b64encode(hmac.new(key, f"{ts}.".encode() + raw, hashlib.sha256).digest()).decode()'),
+    ("only the first smartlead signature is read", "webhooks.py", 'candidates = [part.split(",", 1)[1] for part in sig.split() if part.startswith("v1,") and "," in part]', 'candidates = [part.split(",", 1)[1] for part in sig.split() if part.startswith("v1,") and "," in part][:1]'),
+    ("the acquisity timestamp is not checked", "webhooks.py", '    _fresh(parts["t"], now, tolerance)', "    pass"),
+    ("the smartlead timestamp is not checked", "webhooks.py", "    _fresh(ts, now, tolerance)", "    pass"),
+    ("a smartlead reply id has no vendor prefix", "webhooks.py", 'id=f"smartlead:{ident}"', "id=ident"),
+    ("an acquisity out of office reply is read as a person", "webhooks.py", 'is_auto_reply=data.get("isAutoReply") is True or data.get("isOutOfOffice") is True,', 'is_auto_reply=data.get("isAutoReply") is True,'),
+    ("a do not contact reply is not suppressed", "webhooks.py", "            if dnc:\n                self._suppress(reply.lead_email)", "            if dnc:\n                pass"),
+    ("a smartlead unsubscribe is not suppressed", "webhooks.py", 'return 200, {"ok": True, "suppressed": self._suppress(email)}', 'return 200, {"ok": True, "suppressed": False}'),
+    ("a failed routing is acknowledged", "webhooks.py", '        if summary.failed:\n            return 500, {"error": "routing_failed"}', '        if False:\n            return 500, {"error": "routing_failed"}'),
+    ("a suppression change from a reply is not saved", "webhooks.py", "        if summary.suppressed and self.on_change:", "        if False:"),
+    ("a suppression change from an unsubscribe is not saved", "webhooks.py", "        if added and self.on_change:", "        if False:"),
+    ("a bad signature is acted on anyway", "webhooks.py", '        except WebhookError as exc:\n            return 401, {"error": exc.reason}', "        except WebhookError as exc:\n            pass"),
+    ("the verification event echoes any code", "webhooks.py", "if not isinstance(challenge, str) or not challenge:", "if False:"),
+    ("a wrong receiver secret is acknowledged", "webhooks.py", 'return 500, {"error": "receiver_misconfigured"}', 'return 200, {"error": "receiver_misconfigured"}'),
+    ("the receiver reads a body of any size", "webhooks.py", "if length > MAX_BODY_BYTES:", "if False:"),
+    ("the receiver binds to any address", "webhooks.py", "if host not in LOCAL_HOSTS and not live:", "if False:"),
+    ("a smartlead reply with no id is accepted", "webhooks.py", '    if not ident or not lead:\n        raise WebhookError("incomplete_reply")', '    if False:\n        raise WebhookError("incomplete_reply")'),
+    ("the ledger cannot be used from the receiver thread", "highlevel.py", "isolation_level=None, check_same_thread=False)", "isolation_level=None)"),
+    # the new commands and config sections
+    ("smartlead-create starts without --start", "cli.py", '    if args.start:\n        client.set_status(campaign.id, "START")', '    if True:\n        client.set_status(campaign.id, "START")'),
+    ("webhook-event ignores --at", "cli.py", "when = float(args.at) if args.at else None", "when = None"),
+    ("a missing signing secret variable is accepted", "cli.py", '    if not secret:\n        raise ConfigError(f"the environment variable {args.secret_env} is not set")', '    if False:\n        raise ConfigError(f"the environment variable {args.secret_env} is not set")'),
+    ("smartlead runs with no smartlead section", "cli.py", '    if not cfg.smartlead:\n        raise ConfigError("the config has no smartlead section")', '    if False:\n        raise ConfigError("the config has no smartlead section")'),
+    ("smartlead-accounts exits 0 with a failing inbox", "cli.py", "return 1 if broken else 0", "return 0"),
+    ("the smartlead key variable is not required", "config.py", '_env_name("smartlead", raw["smartlead"], "api_key_env", required=True)', "pass"),
+    ("the acquisity workspace variable is not required", "config.py", '_env_name("acquisity", raw["acquisity"], "workspace_id_env", required=True)', "pass"),
 ]
 
 
@@ -201,6 +289,7 @@ def one(item):
 
 def main():
     only = [a.lower() for a in sys.argv[1:] if not a.startswith("-")]
+    part = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--part=")), None)  # --part=2/5 runs every fifth mutant starting at the second
     base = {}
     for fname in {m[1] for m in MUTANTS}:
         with open(os.path.join(ROOT, "outbound", fname), encoding="utf-8") as fh:
@@ -212,8 +301,10 @@ def main():
         print("BASELINE FAILS, no mutant was run:\n" + out[-2000:])
         return 1
     todo, bad = [], 0
-    for name, fname, old, new in MUTANTS:
+    for number, (name, fname, old, new) in enumerate(MUTANTS):
         if only and not any(o in name.lower() for o in only):
+            continue
+        if part and number % int(part.split("/")[1]) != int(part.split("/")[0]) - 1:
             continue
         n = base[fname].count(old)
         if n != 1:

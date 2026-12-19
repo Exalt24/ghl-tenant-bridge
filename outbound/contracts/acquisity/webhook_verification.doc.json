@@ -1,0 +1,7 @@
+{
+  "id": "endpoint.verification:ep-1",
+  "event": "endpoint.verification",
+  "createdAt": "2026-12-02T09:00:00.000Z",
+  "test": false,
+  "data": { "challenge": "one-time-code-123" }
+}

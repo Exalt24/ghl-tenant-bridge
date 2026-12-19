@@ -1,5 +1,7 @@
 {
   "instantly": {"api_key_env": "INSTANTLY_API_KEY"},
+  "smartlead": {"api_key_env": "SMARTLEAD_API_KEY"},
+  "acquisity": {"api_key_env": "ACQUISITY_API_KEY", "workspace_id_env": "ACQUISITY_WORKSPACE_ID"},
   "verifier": {"vendor": "zerobounce", "api_key_env": "ZEROBOUNCE_API_KEY", "single_call_cap": 200},
   "enrichment": {"api_key_env": "HUNTER_API_KEY", "run_cap": 200},
   "highlevel": {

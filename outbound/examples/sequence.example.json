@@ -1,0 +1,6 @@
+{
+  "steps": [
+    {"delay_days": 0, "subject": "Quick question about {{company_name}}", "body": "Hi {{first_name}}, I build small automations for teams that answer the same enquiry by hand every day. Is that a job someone at {{company_name}} does?"},
+    {"delay_days": 3, "subject": "Re: Quick question about {{company_name}}", "body": "Hi {{first_name}}, following up in case the first note got buried. A yes or a no is enough."}
+  ]
+}

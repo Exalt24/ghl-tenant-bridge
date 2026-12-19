@@ -1,0 +1,13 @@
+{
+  "id": "4abfdb43-1694-4862-9b3b-4b78ecb4f934",
+  "action": "campaign.create",
+  "status": "succeeded",
+  "result": {
+    "id": "c0ffee00-1111-4222-8333-444455556666",
+    "status": "draft"
+  },
+  "error": null,
+  "createdAt": "2026-12-19T02:06:15.984Z",
+  "startedAt": "2026-12-19T02:06:16.266Z",
+  "completedAt": "2026-12-19T02:06:16.931Z"
+}

@@ -16,6 +16,11 @@ import pytest
 from outbound import redact
 
 from .fakes._base import FakeClock
+from .fakes.acquisity import KEY as ACQUISITY_KEY
+from .fakes.acquisity import WS as ACQUISITY_WS
+from .fakes.acquisity import FakeAcquisity
+from .fakes.smartlead import KEY as SMARTLEAD_KEY
+from .fakes.smartlead import FakeSmartlead
 from .fakes.highlevel import LOCATION, PIPELINE, STAGE, TOKEN, FakeHighLevel
 from .fakes.hunter import KEY as HUNTER_KEY
 from .fakes.hunter import FakeHunter
@@ -142,6 +147,44 @@ def instantly_fake(_instantly_server):
     return _ready(_instantly_server, control)
 
 
+@pytest.fixture(scope="session")
+def _smartlead_server():
+    yield from _session(FakeSmartlead)
+
+
+@pytest.fixture(scope="session")
+def _acquisity_server():
+    yield from _session(FakeAcquisity)
+
+
+@pytest.fixture
+def smartlead_fake(_smartlead_server):
+    def control(s):
+        headers = {"Authorization": f"Bearer {SMARTLEAD_KEY}"}
+        status, body = raw_post(f"{s.base}/api/v1/campaigns/create", {"name": "control"}, headers)
+        assert status == 200 and body["ok"] is True and isinstance(body["id"], int), "positive control failed: the Smartlead stand-in rejects a valid campaign"
+        status, body = raw_post(f"{s.base}/api/v1/campaigns/{body['id']}/leads", {"lead_list": [{"email": "control@example.com"}]}, headers)
+        assert status == 200 and body["upload_count"] == 1, "positive control failed: the Smartlead stand-in rejects a valid lead"
+        status, body = raw_post(f"{s.base}/api/v1/campaigns/create", {"name": "control"}, {"Authorization": "Bearer nope"})
+        assert status == 401, "positive control failed: the Smartlead stand-in accepts a wrong key"
+
+    return _ready(_smartlead_server, control)
+
+
+@pytest.fixture
+def acquisity_fake(_acquisity_server):
+    def control(s):
+        headers = {"Authorization": f"Bearer {ACQUISITY_KEY}"}
+        status, body = raw_get(f"{s.base}/v1/me", headers)
+        assert status == 200 and body["data"]["workspace"]["id"] == ACQUISITY_WS, "positive control failed: the Acquisity stand-in rejects a valid key"
+        status, body = raw_post(f"{s.base}/v1/workspaces/{ACQUISITY_WS}/campaigns", {"name": "control"}, {**headers, "Idempotency-Key": "control"})
+        assert status == 202 and body["status"] == "queued", "positive control failed: the Acquisity stand-in rejects a valid campaign"
+        status, body = raw_get(f"{s.base}/v1/me", {"Authorization": "Bearer nope"})
+        assert status == 401, "positive control failed: the Acquisity stand-in accepts a wrong key"
+
+    return _ready(_acquisity_server, control)
+
+
 @pytest.fixture
 def hunter(_hunter_server):
     def control(s):
@@ -182,6 +225,9 @@ ENV = {
     "ZB_KEY": ZB_KEY,
     "HUNTER_KEY": HUNTER_KEY,
     "INSTANTLY_KEY": INSTANTLY_KEY,
+    "SMARTLEAD_KEY": SMARTLEAD_KEY,
+    "ACQUISITY_KEY": ACQUISITY_KEY,
+    "ACQUISITY_WORKSPACE": ACQUISITY_WS,
     "GHL_TOKEN": TOKEN,
     "GHL_LOCATION": LOCATION,
     "GHL_PIPELINE": PIPELINE,

@@ -1,0 +1,23 @@
+{
+  "id": "inbox.reply.received:6b1f:3c9d:9c2e:7a41",
+  "event": "inbox.reply.received",
+  "createdAt": "2026-12-02T09:14:08.101Z",
+  "test": false,
+  "data": {
+    "workspaceId": "ws-1",
+    "eventId": "inbox.reply.received:6b1f:3c9d:9c2e",
+    "occurredAt": "2026-12-02T09:14:07.870Z",
+    "threadId": "3c9d",
+    "messageId": "9c2e",
+    "campaign": { "id": "camp-1", "name": "Kitchen remodelers, Texas" },
+    "lead": { "id": "lead-1", "email": "owner@example.com", "name": "Sam Owner", "company": "Owner Kitchens" },
+    "inbox": { "email": "alex@sending-domain.com" },
+    "subject": "Re: Quick question",
+    "text": "Thanks, can you send prices?",
+    "textTruncated": false,
+    "isAutoReply": false,
+    "isOutOfOffice": false,
+    "thread": { "controlLevel": "automated", "lifecycle": "replied", "interestLevel": "medium", "aiSdrEnabled": true },
+    "isDnc": false
+  }
+}

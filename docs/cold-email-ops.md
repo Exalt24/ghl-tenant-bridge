@@ -1,10 +1,10 @@
 # Cold email operations toolkit
 
-The `outbound/` package is a set of command line tools for the work behind a cold email program run in Instantly.ai: cleaning a lead list, adding person and company details to a list and splitting it into segments, checking addresses with a verification vendor, uploading in batches, checking the sending domain's DNS, planning inbox warmup, writing the weekly report and routing interested replies into HighLevel.
+The `outbound/` package is a set of command line tools for the work behind a cold email program run in Instantly.ai, Smartlead or Acquisity: cleaning a lead list, adding person and company details to a list and splitting it into segments, checking addresses with a verification vendor, uploading in batches, checking the sending domain's DNS, planning inbox warmup, writing the weekly report, routing interested replies into HighLevel, and creating a campaign with its sequence, leads and stats in Smartlead or Acquisity and receiving their reply webhooks.
 
-It is built and tested against stand-in servers written from the vendor documentation. The commands have not been run against a real Instantly, MillionVerifier, NeverBounce, ZeroBounce, Hunter or HighLevel account, so no reply rate or booked meeting in this document comes from a real program. The one exception is a hand run test campaign in the Instantly web app on a free trial, described under A test campaign in Instantly. Every other number below comes from a test run or a generated sample in this repository, with its date.
+It is built and tested against stand-in servers written from the vendor documentation. The commands have not been run against a real Instantly, MillionVerifier, NeverBounce, ZeroBounce, Hunter, HighLevel or Smartlead account, so no reply rate or booked meeting in this document comes from a real program. The exceptions are a hand run test campaign in the Instantly web app on a free trial, described under A test campaign in Instantly, and a short run of the Acquisity client against a free Acquisity workspace, described under Acquisity against the real service. Every other number below comes from a test run or a generated sample in this repository, with its date.
 
-Status 2026-12-13: the tests, the stand-in servers and the mutation check all run offline, and the whole check takes under two minutes on one machine. Nothing here needs an account to run.
+Status 2026-12-19: the tests, the stand-in servers and the mutation check all run offline, and the test suite takes under a minute on one machine. Nothing here needs an account to run.
 
 ## What each tool does
 
@@ -18,6 +18,9 @@ Status 2026-12-13: the tests, the stand-in servers and the mutation check all ru
 | Warmup plan | `warmup` | A day by day ramp per inbox that never goes above a stated daily limit |
 | Weekly report | `report` | Sends, bounce rate, reply rate and booked leads per campaign, as text and CSV, with an alert above 2 percent bounce |
 | Reply triage | `triage` | Classifies replies, sends interested ones to HighLevel as a contact and an opportunity, writes unsubscribes to the suppression list, once per reply id |
+| Smartlead campaign | `smartlead-create`, `smartlead-accounts`, `smartlead-stats` | Creates a draft campaign, saves its sequence, attaches inboxes, uploads leads in batches and reads the counts; lists the connected inboxes |
+| Acquisity campaign | `acquisity-create`, `acquisity-stats` | Creates a draft campaign through the asynchronous operations API, saves its sequence, uploads leads, reports readiness and reads the metrics; never launches |
+| Reply webhooks | `webhook-event`, `webhook-serve` | Verifies the signature of a Smartlead or Acquisity event over the raw bytes, then routes a reply or suppresses an unsubscribe once per event id |
 
 ## Setup and tests
 
@@ -206,9 +209,36 @@ An interested reply becomes a HighLevel contact (`POST /contacts/upsert`) and an
 
 The ledger (`routed.db`, SQLite) holds one row per reply id with a primary key, claimed by one conditional insert, so a reply is routed once: a rerun reports `already done`, and a reply that failed in the middle resumes from the contact it already made. Delivery is at least once with a stored outcome per reply, not exactly once, and one process at a time is supported (there is no cross process lock).
 
+### Smartlead and Acquisity campaigns
+
+```
+python -m outbound --config examples/config.example.json smartlead-accounts --page-size 100
+python -m outbound --config examples/config.example.json smartlead-create --name "Q1 outreach" --sequence examples/sequence.example.json --leads sample/clean.csv --account-ids 101,102 --batch-size 500 --key-prefix q1
+python -m outbound --config examples/config.example.json smartlead-stats --campaign-id 3023
+python -m outbound --config examples/config.example.json acquisity-create --name "Q1 outreach" --sequence examples/sequence.example.json --leads sample/clean.csv --batch-size 500 --key-prefix q1
+python -m outbound --config examples/config.example.json acquisity-stats --campaign-id <campaign id>
+```
+
+The `smartlead` section of the config names the environment variable that holds the key (`SMARTLEAD_API_KEY` in the example) and `acquisity` names the key variable and the workspace id variable. Both clients share one sequence file format (`examples/sequence.example.json`): up to 10 steps, each with `delay_days`, `subject` and `body`, the first step at 0 days, a wait of 0 to 90 days.
+
+`smartlead-create` makes a draft (`POST /campaigns/create`), saves the steps (`POST /campaigns/{id}/sequences`), attaches the inboxes named by `--account-ids`, uploads the leads and prints one line per batch with the vendor's own counts. It starts the campaign only with `--start`, and Smartlead answers 400 to a start when no sending schedule is set, which the client reports as it is. Each POST carries an `X-Smartlead-Idempotency-Key` built from the campaign name or from the batch position and a hash of its addresses; a 409 means the first call is still running, and the client waits and asks again. A batch is at most 1000 leads and the settings that skip the vendor's block list, unsubscribe list and other campaigns are always sent as false. Smartlead can answer 200 with `ok: false` and `is_lead_limit_exhausted`, so the answer body is read and the run stops there. Columns the lead object does not allow go into `custom_fields`. `smartlead-accounts` exits 1 when any inbox has a failing connection. `smartlead-stats` reads `GET /campaigns/{id}/analytics`, where the counts arrive as strings.
+
+`acquisity-create` works through Acquisity's operations API: a slow write answers 202 with a `Location` header, and the client polls `GET /v1/operations/{id}` at 1, 2 and 4 seconds (capped at 30) until the status is `succeeded` or `failed`, and reads the operation id from the header and refuses a header that names another operation. Adding leads needs an `Idempotency-Key`, and a batch whose dispatch says `timed_out` is recorded and never sent again, because the vendor page says it can still finish. The command ends by asking `GET .../validate` whether the draft is ready and prints what is missing. The client has no launch call on purpose: launching sends real email. It keeps its own window of 600 calls in 10 minutes, the limit for one token.
+
+### Reply webhooks
+
+```
+python -m outbound --config examples/config.example.json webhook-event --vendor smartlead --secret-env SMARTLEAD_WEBHOOK_SECRET --payload contracts/smartlead/webhook_lead_unsubscribed.doc.json --headers sample/headers.json --at 1800000000 --no-highlevel
+python -m outbound --config examples/config.example.json webhook-serve --vendor acquisity --secret-env ACQUISITY_WEBHOOK_SECRET --port 8787
+```
+
+`webhook-event` replays one saved delivery (the raw body and a JSON file of its headers) through the same code the server uses and prints the status and the answer; `--at` sets the clock, so a delivery signed in the past is judged as of that time. `webhook-serve` listens on `127.0.0.1` unless `OUTBOUND_LIVE=1` is set, answers GET with 405 and refuses a body over 1 MB.
+
+Smartlead signs with the Standard Webhooks scheme (`webhook-id`, `webhook-timestamp`, `webhook-signature` as `v1,` and a base64 HMAC-SHA256 over `id.timestamp.body`, keyed by the bytes after `whsec_` decoded from base64). Acquisity signs with `X-Acquisity-Signature: t=<unix>,v1=<hmac_sha256(t.body)>`. The receiver checks the signature over the exact raw bytes before it parses anything, compares in constant time, accepts every `v1` value in the header, and refuses a timestamp more than five minutes away in either direction. A bad or stale signature is a 401 and nothing is read or written. An Acquisity `endpoint.verification` event is answered with its challenge. A reply is classified and routed through the same ledger as `triage`, under the id `smartlead:<id>` or `acquisity:<id>`, so a redelivery is `already done`; an unsubscribe event, or an Acquisity reply flagged do not contact, goes to the suppression file. A failure before the durable write is a 500 so the vendor sends the event again. The Acquisity key bytes of the HMAC (the secret string as shown, digest in hex) are ASSUMED, because its page gives the format and not those two details.
+
 ## Where each call comes from
 
-Every vendor page below was read on 2026-12-13 (Hunter on 2026-12-15) with `Operations/tools/webread/webread.cjs` in a real browser. The fixtures that came from them are tagged `doc` (copied or derived from the page) or `ASSUMED` (the page does not say) in `outbound/contracts/<vendor>/SOURCE.md`. No fixture is `observed`: none came from a real account.
+Every vendor page below was read on 2026-12-13 (Hunter on 2026-12-15, Smartlead and Acquisity on 2026-12-19) with `Operations/tools/webread/webread.cjs` in a real browser. The fixtures that came from them are tagged `doc` (copied or derived from the page) or `ASSUMED` (the page does not say) in `outbound/contracts/<vendor>/SOURCE.md`. No fixture is `observed`: none came from a real account.
 
 | Call | Page |
 |---|---|
@@ -224,10 +254,15 @@ Every vendor page below was read on 2026-12-13 (Hunter on 2026-12-15) with `Oper
 | Instantly Unibox emails | https://developer.instantly.ai/api-reference/email/list-email.md |
 | Instantly lead labels | https://developer.instantly.ai/api-reference/leadlabel/list-lead-label.md |
 | Hunter email enrichment and company enrichment, read 2026-12-15 | https://hunter.io/api-documentation/v2 |
+| Smartlead API: introduction, authentication, rate limits, errors, idempotency, create campaign, sequences, add leads, email accounts, analytics, status, webhooks and signing, read 2026-12-19 | https://api.smartlead.ai/introduction , https://api.smartlead.ai/openapi/core.json , https://api.smartlead.ai/guides/rate-limits , https://api.smartlead.ai/guides/error-handling , https://api.smartlead.ai/guides/webhook-integration |
+| Smartlead base URL of the API | https://server.smartlead.ai/api/v1 |
+| Smartlead free trial sign-up, stopped at a human check | https://app.smartlead.ai/sign-up/ |
+| Acquisity API: authentication, rate limits, scopes, errors, webhooks, read 2026-12-19 | https://developer.acquisity.ai , https://developer.acquisity.ai/authentication , https://developer.acquisity.ai/rate-limits , https://developer.acquisity.ai/scopes , https://developer.acquisity.ai/guides/errors , https://developer.acquisity.ai/guides/webhooks |
+| Acquisity operations, campaigns, leads, metrics and the agent page, read 2026-12-19 | https://api.acquisity.ai/openapi.json , https://www.acquisity.ai/developers.md |
 | HighLevel upsert contact | https://marketplace.gohighlevel.com/docs/ghl/contacts/upsert-contact |
 | HighLevel create opportunity | https://marketplace.gohighlevel.com/docs/ghl/opportunities/create-opportunity |
 
-Items the pages do not state, and which the stand-ins therefore assume: the MillionVerifier result words other than the bulk status names and the wording of its errors other than `invalid_api_key`; the HTTP code and body of a ZeroBounce rate limit and of its errors; the body layout of the HighLevel duplicate opportunity answer (a top level `code` and `meta.existingId`); whether an Instantly Unibox `i_status` reads with the same meanings as `lt_interest_status`; the NeverBounce answer layout, since its response example is an interactive widget that was not saved; the body of Hunter's 451, 429 and 401 answers, which its enrichment page does not print (the client reads the status code only). `outbound/contracts/*/SOURCE.md` lists each one.
+Items the pages do not state, and which the stand-ins therefore assume: the MillionVerifier result words other than the bulk status names and the wording of its errors other than `invalid_api_key`; the HTTP code and body of a ZeroBounce rate limit and of its errors; the body layout of the HighLevel duplicate opportunity answer (a top level `code` and `meta.existingId`); whether an Instantly Unibox `i_status` reads with the same meanings as `lt_interest_status`; the NeverBounce answer layout, since its response example is an interactive widget that was not saved; the body of Hunter's 451, 429 and 401 answers, which its enrichment page does not print (the client reads the status code only). `outbound/contracts/*/SOURCE.md` lists each one. For Smartlead that includes whether a reply payload says it is an auto reply (it does not, so every reply is read as a person's), and for Acquisity the content of the `result` of a finished campaign creation and the key bytes of the webhook HMAC.
 
 ## Measured run on a generated 2,000 row list
 
@@ -306,23 +341,35 @@ The same trial account holds a second campaign, never launched and with no leads
 
 The offer in the copy is a stand-in example. No lead was added to this campaign, so which subject line wins is not measured.
 
+## Acquisity against the real service
+
+On 2026-12-19 a free Acquisity account was made with the project mailbox (no card, no human check), a workspace API key was created, and the `Acquisity` client in this package was pointed at the real API with `OUTBOUND_LIVE=1`. `me()` returned the workspace and its scopes, `sending_accounts()` followed the 202 and the operation to an empty list with the warning "Sending isn't set up for this workspace.", and `acquisity-create` exited 1 with `failed_precondition`, because on the free plan a draft campaign cannot be created until sending is set up (buying ready-warmed inboxes or connecting an own mailbox), which was not done. So no campaign was created, and setting a sequence, adding leads, reading metrics, creating a webhook and the webhook signature were never run against the real service. The full list of calls, with what each answered, is in `docs/evidence/acquisity-real-calls-2026-12-19.md`.
+
+## Smartlead and the human check
+
+The same day I tried the free 14 day Smartlead trial at https://app.smartlead.ai/sign-up/ with the project mailbox. The form has a Cloudflare "Verify you are human" box that stayed unchecked and left the Create Now button disabled, so no account and no key exist, and that box is a person's click, not something this package works around. The screenshot of the form is `docs/evidence/smartlead-signup-human-check-2026-12-19.png`. The Smartlead client, its stand-in server and the receiver are therefore written from the documentation alone and no command has touched a real Smartlead account.
+
 ## Tests
 
-Measured 2026-12-15 on one Windows machine with Python 3.13.14: 904 tests pass in 16 seconds with `python -m pytest -q` from `outbound/`, and 125 of 125 mutants are caught by `python tests/mutants.py` in 287 seconds (four at a time).
+Measured 2026-12-19 on one Windows machine with Python 3.13.14: 1,138 tests pass in 32 to 38 seconds with `python -m pytest -q` from `outbound/`, and 208 of 208 mutants are caught by `python tests/mutants.py`. The mutant run was done in four quarters with `--part=1/4` to `--part=4/4` and two or three suites at a time (`MUTANT_JOBS`), because the whole run opens enough local connections to use up the machine's free ports; it was not timed as one run. One quarter first showed a survivor (a config test that passed because its sample variable name was too short to be valid), the test was fixed, and that mutant was run again and caught. The 2026-12-15 figures were 904 tests and 125 of 125 mutants.
 
 - Each stand-in server (one per vendor, in `outbound/tests/fakes/`) is a real HTTP server on a free port, and every fixture that uses one runs a positive control first: a valid request built with plain `urllib` must be accepted, and a wrong key refused, before any test may rely on a refusal.
 - The cleaner has a seeded property test (150 seeds, rows with case, plus tag, bracket and role variations): no kept address is a duplicate, suppressed, disposable, a role account or malformed, every row is either kept or dropped with one reason, and cleaning the output again drops nothing.
 - The HTTP retry loop has a seeded property test against a model of the expected waits for any sequence of 429, 500 and success answers. Upload batching has one for batch bounds, order, and a rerun that stores nothing new. Routing has one with random faults and reruns: one contact and one opportunity per interested lead, nothing created twice.
 - `tests/mutants.py` copies the package, breaks one guard per mutant (role filter, dedupe, bounce threshold, suppression, idempotency, SPF lookup count, vendor mapping, batch cap, key masking, retry and rate limit handling and more) and requires the suite to go red for each. A mutant whose anchor text is gone fails the run as stale.
+- The Smartlead and Acquisity clients, the webhook receiver and the seven new commands add 234 tests: refusals for a bad key, a rate limit, a duplicate lead, a lead allowance that ran out, a 409 from a call still running, an empty answer, a timed out batch and an operation that fails; a 60 seed property test of the receiver (a delivery is applied once, a bad signature never changes anything, a replay is `already done`); and a test per command through `main` and one through a real `webhook-serve` process.
 - A docs test fails when the mapping tables above differ from the code, when a command in this document names a subcommand or option that does not exist, or when this document says a vendor integration is verified or in production.
 
 ## Limits
 
-- The commands were not run against a real Instantly, MillionVerifier, NeverBounce, ZeroBounce, Hunter or HighLevel account; only the one hand run test campaign above touched a real Instantly account. The calls are written from the vendor pages and checked against stand-ins that follow the same pages; what a real account does that the pages do not say is not known.
+- The commands were not run against a real Instantly, MillionVerifier, NeverBounce, ZeroBounce, Hunter, HighLevel or Smartlead account; only the one hand run test campaign above touched a real Instantly account, and only the Acquisity client's read calls and one refused campaign creation touched a real Acquisity workspace. The calls are written from the vendor pages and checked against stand-ins that follow the same pages; what a real account does that the pages do not say is not known.
+- Smartlead: no account exists, so its answers are the documentation's examples. Sequence variants, schedules, client keys, lead categories, the master inbox and creating a webhook signing secret are not built, and `smartlead-create` leaves a campaign as a draft unless `--start` is given.
+- Acquisity: a campaign cannot be created on a workspace with no sending set up, so the `result` of a finished campaign creation is assumed to carry an id. The client has no launch call, no inbox setup and no use of the vendor's MCP server.
+- The webhook receiver handles one delivery at a time under a lock, listens on the local machine unless `OUTBOUND_LIVE=1` is set, and does not terminate TLS: a public address needs a proxy in front.
 - Hunter enrichment: the client has no credits call and states no cost per lookup, since the enrichment page does not give one. Seniority and employee band are copied as Hunter sends them, never mapped, and a person Hunter does not know stays `not_found`: no scraping or guessing of titles is done.
 - The bulk file APIs of the three verification vendors are not built. Single address calls are capped at 200 addresses a run.
 - NeverBounce has no credits call here (its answer shape is not on the pages read).
-- Instantly: campaign creation, sequences and the inbox account endpoints are not built. The weekly report uses opportunities as its booked count.
+- Instantly: campaign creation, sequences and the inbox account endpoints are not built (they are built for Smartlead and Acquisity). The weekly report uses opportunities as its booked count.
 - HighLevel: pipeline and stage ids come from environment variables named in the config, and tags are never written.
 - The ledger supports one process at a time.
 - The warmup ramp is a convention, not a vendor rule.

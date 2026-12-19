@@ -14,8 +14,8 @@ OUTBOUND = Path(__file__).resolve().parent.parent
 DOC = OUTBOUND.parent / "docs" / "cold-email-ops.md"
 TEXT = DOC.read_text(encoding="utf-8")
 README = (OUTBOUND / "README.md").read_text(encoding="utf-8") if (OUTBOUND / "README.md").exists() else ""
-VENDORS = ("millionverifier", "neverbounce", "zerobounce", "instantly", "highlevel", "hunter")
-READ_ON = {"hunter": "2026-12-15"}
+VENDORS = ("millionverifier", "neverbounce", "zerobounce", "instantly", "highlevel", "hunter", "smartlead", "acquisity")
+READ_ON = {"hunter": "2026-12-15", "smartlead": "2026-12-19", "acquisity": "2026-12-19"}
 
 
 def table_after(marker: str) -> list[list[str]]:

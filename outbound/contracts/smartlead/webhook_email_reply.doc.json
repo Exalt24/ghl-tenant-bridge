@@ -1,0 +1,27 @@
+{
+  "event_type": "EMAIL_REPLY",
+  "from_email": "owner@example.com",
+  "subject": "Re: Quick question",
+  "to_email": "alex@sending-domain.com",
+  "to_name": "Alex",
+  "time_replied": "2026-12-02T09:14:07.870Z",
+  "reply_body": "<p>Thanks, can you send prices?</p>",
+  "preview_text": "Thanks, can you send prices?",
+  "campaign_name": "Kitchen remodelers",
+  "campaign_id": 123,
+  "client_id": null,
+  "sequence_number": 1,
+  "stats_id": "5b8f0a10-1d2e-4c3b-9a41-0f7c2d6e8a11",
+  "sl_email_lead_id": 777,
+  "sl_email_lead_map_id": 888,
+  "reply_source": "SMARTLEAD",
+  "sent_message": { "message_id": "<sent-1@sending-domain.com>", "time": "2026-12-01T09:00:00.000Z" },
+  "reply_message": {
+    "message_id": "<reply-1@example.com>",
+    "subject": "Re: Quick question",
+    "text": "Thanks, can you send prices?",
+    "time": "2026-12-02T09:14:07.870Z",
+    "in_reply_to": "<sent-1@sending-domain.com>",
+    "references": "<sent-1@sending-domain.com>"
+  }
+}
