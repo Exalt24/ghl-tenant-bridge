@@ -21,7 +21,7 @@ cd leaddesk
 pip install -r requirements.txt
 docker run -d --name leaddesk-pg -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=leaddesk -p 55432:5432 postgres:17
 export DATABASE_URL_TEST=postgresql://postgres:pw@127.0.0.1:55432/leaddesk
-python -m pytest -q          # 109 tests
+python -m pytest -q          # 110 tests
 python mutants.py            # breaks one guard at a time in a copy, the suite must go red
 ```
 

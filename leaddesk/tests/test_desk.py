@@ -1,5 +1,6 @@
 import random
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 import psycopg
@@ -225,6 +226,35 @@ def test_parallel_conversions_of_one_prospect_make_one_lead(url):
     assert len({lid for lid, _ in results}) == 1 and [made for _, made in results].count(True) == 1
     assert one(c, "select count(*) from leads") == 1
     c.close()
+
+
+def test_a_second_conversion_waits_for_the_first_and_returns_its_lead(url):
+    # The threads above overlap only by luck. Here the first conversion is still uncommitted when the second one starts.
+    first, second = connect(url), connect(url)
+    import_csv(first, CSV, "f")
+    pid = one(first, "select id from prospects limit 1")
+    results, errors_seen = [], []
+
+    def go():
+        try:
+            results.append(convert(second, pid))
+        except Exception as exc:  # noqa: BLE001
+            errors_seen.append(exc)
+
+    thread = threading.Thread(target=go)
+    watcher = connect(url)
+    with first.transaction():
+        lid, made = convert(first, pid)
+        thread.start()
+        deadline = time.monotonic() + 10
+        while thread.is_alive() and time.monotonic() < deadline:
+            if one(watcher, "select count(*) from pg_locks where pid=%s and not granted", second.info.backend_pid):
+                break
+            time.sleep(0.02)
+    thread.join(10)
+    assert made and not errors_seen and results == [(lid, False)]
+    for c in (first, second, watcher):
+        c.close()
 
 
 # ------------------------------------------------------------------ pipeline, assignment, notes
