@@ -12,7 +12,7 @@ from outbound import acquisity as aq
 from outbound import redact
 from outbound.acquisity import Acquisity, idem_key, parse_metrics, parse_operation, sequence_body, to_acquisity_lead
 from outbound.http import VendorError
-from outbound.sequence import Step
+from outbound.sequence import MAX_DELAY_DAYS, Step, parse_steps
 
 from .fakes.acquisity import KEY, WS
 
@@ -307,3 +307,18 @@ def test_the_error_code_is_in_the_message_and_the_body_text_never_is(acquisity_f
 def test_a_stand_in_url_left_in_a_config_cannot_reach_a_live_host():
     with pytest.raises(Exception, match="OUTBOUND_LIVE"):
         Acquisity("k" * 10, WS, "https://api.acquisity.ai/v1")
+
+
+def test_a_wait_that_is_negative_too_long_or_not_a_whole_number_is_refused():
+    for bad in (-1, MAX_DELAY_DAYS + 1, 1.5, "2", True):
+        with pytest.raises(ValueError, match="delay_days"):
+            parse_steps([{"delay_days": 0, "subject": "s", "body": "b"}, {"delay_days": bad, "subject": "s", "body": "b"}])
+
+
+def test_a_key_rejected_during_a_lead_upload_stops_at_that_batch(acquisity_fake, clock):
+    c = make(acquisity_fake, clock)
+    cid = c.create_campaign("Rejected")
+    acquisity_fake.queue("401")
+    with pytest.raises(VendorError) as exc:
+        c.add_leads(cid, rows(20), batch_size=10)
+    assert exc.value.kind == "auth" and len(acquisity_fake.calls(f"/v1/workspaces/{WS}/campaigns/{cid}/leads")) == 1
