@@ -34,6 +34,7 @@ from .suppression import Suppression
 
 TOLERANCE_S = 300  # five minutes, both ways
 MAX_BODY_BYTES = 1024 * 1024
+MAX_DRAIN_BYTES = 8 * MAX_BODY_BYTES  # how much of a refused body is read and thrown away
 VENDORS = ("smartlead", "acquisity")
 
 
@@ -253,6 +254,11 @@ def make_server(receiver: Receiver, host: str = "127.0.0.1", port: int = 0, *, l
             except ValueError:
                 return self._reply(400, {"error": "length"})
             if length > MAX_BODY_BYTES:
+                # Closing with the body unread breaks the sender's pipe before it can read the 413.
+                self.close_connection = True
+                left = min(length, MAX_DRAIN_BYTES)
+                while left and (chunk := self.rfile.read(min(left, 65536))):
+                    left -= len(chunk)
                 return self._reply(413, {"error": "too_large"})
             raw = self.rfile.read(length) if length else b""
             with lock:  # one delivery at a time: the ledger and the suppression list are plain files

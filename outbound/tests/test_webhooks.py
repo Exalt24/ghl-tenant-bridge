@@ -284,7 +284,7 @@ def test_a_real_post_to_the_receiver_is_verified_routed_and_answered(tmp_path):
         with pytest.raises(urllib.error.HTTPError) as exc2:
             urllib.request.urlopen(url, timeout=5)
         assert exc2.value.code == 405
-        big = urllib.request.Request(url, data=b"x" * (wh.MAX_BODY_BYTES + 1), method="POST")
+        big = urllib.request.Request(url, data=b"x" * (7 * wh.MAX_BODY_BYTES), method="POST")
         with pytest.raises(urllib.error.HTTPError) as exc3:
             urllib.request.urlopen(big, timeout=5)
         assert exc3.value.code == 413
