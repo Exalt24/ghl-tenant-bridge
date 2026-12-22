@@ -20,7 +20,10 @@
     "wrangler": "^4.163.0"
   },
   "overrides": {
-    "undici": "7.30.1"
+    "undici": "7.30.1",
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.0"
+    }
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

@@ -253,6 +253,10 @@ def make_server(receiver: Receiver, host: str = "127.0.0.1", port: int = 0, *, l
                 length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 return self._reply(400, {"error": "length"})
+            if length < 0:
+                # read(-1) would take everything until the sender closes, past the size limit and before the signature check
+                self.close_connection = True
+                return self._reply(400, {"error": "length"})
             if length > MAX_BODY_BYTES:
                 # Closing with the body unread breaks the sender's pipe before it can read the 413.
                 self.close_connection = True

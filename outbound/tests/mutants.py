@@ -232,6 +232,7 @@ MUTANTS = [
     ("a bad signature is acted on anyway", "webhooks.py", '        except WebhookError as exc:\n            return 401, {"error": exc.reason}', "        except WebhookError as exc:\n            pass"),
     ("the verification event echoes any code", "webhooks.py", "if not isinstance(challenge, str) or not challenge:", "if False:"),
     ("a wrong receiver secret is acknowledged", "webhooks.py", 'return 500, {"error": "receiver_misconfigured"}', 'return 200, {"error": "receiver_misconfigured"}'),
+    ("the receiver accepts a negative length", "webhooks.py", "if length < 0:", "if False:"),
     ("the receiver reads a body of any size", "webhooks.py", "if length > MAX_BODY_BYTES:", "if False:"),
     ("a refused body is left unread", "webhooks.py", "left = min(length, MAX_DRAIN_BYTES)", "left = 0"),
     ("the receiver binds to any address", "webhooks.py", "if host not in LOCAL_HOSTS and not live:", "if False:"),

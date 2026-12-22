@@ -4,6 +4,7 @@ over duplicated, tampered, stale and failing deliveries."""
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import random
 import threading
@@ -289,6 +290,23 @@ def test_a_real_post_to_the_receiver_is_verified_routed_and_answered(tmp_path):
             urllib.request.urlopen(big, timeout=5)
         assert exc3.value.code == 413
         assert r.ledger.counts() == {"skipped": 1}
+    finally:
+        server.shutdown()
+        server.server_close()
+        t.join(timeout=5)
+
+
+def test_a_negative_content_length_is_refused_without_reading(tmp_path):
+    server = wh.make_server(receiver("smartlead", tmp_path))
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+        conn.putrequest("POST", "/hook")
+        conn.putheader("Content-Length", "-1")
+        conn.endheaders()
+        assert conn.getresponse().status == 400  # a receiver that reads to end of stream never answers
+        conn.close()
     finally:
         server.shutdown()
         server.server_close()

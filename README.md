@@ -94,7 +94,7 @@ python tests/farm_lists.test.py     # 61  farm-list intake on real PostGIS
 python tests/ghl_lead_followup.test.py  # 53  saved sandbox runs plus doctored copies that must fail
 
 (cd edge && npm install && npm run test:all)   # 43 + 28 mutants + 14 in real workerd
-(cd outbound && python -m pytest -q && python tests/mutants.py)   # 1,138 tests, 208 of 208 mutants (2026-12-19)
+(cd outbound && python -m pytest -q && python tests/mutants.py)   # 1,141 tests, 210 of 210 mutants (2026-12-23)
 (cd leaddesk && python -m pytest -q && python mutants.py)   # 110 tests on Postgres 17, 42 of 42 mutants (2026-12-23); needs DATABASE_URL_TEST
 python tests/verify_public_keys.py  #     shipped keys == HighLevel's published keys
 python tests/tenant_isolation.py    #     live GHL cross-tenant isolation, with a control
