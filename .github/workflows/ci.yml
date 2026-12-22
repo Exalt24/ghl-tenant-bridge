@@ -41,6 +41,9 @@ jobs:
         run: |
           python tests/ghl_lead_followup.test.py
           python tests/ghl_lead_followup_mutants.py
+      - name: Pipedrive pipeline report, on a stand-in server (no token)
+        run: python -m unittest test_report
+        working-directory: pipedrive
 
   # The SMS bridge, on stand-in servers for the gateway and HighLevel: no phone, no token, no network beyond localhost.
   sms-provider:
