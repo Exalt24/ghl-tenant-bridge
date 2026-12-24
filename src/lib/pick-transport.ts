@@ -25,6 +25,7 @@ import {
   createSupabaseOutboxTransport,
   makeBeforeFlush,
 } from "./outbox-transport-supabase";
+import { resolveOrg } from "./org-cache";
 
 export const FIELD_PHOTO_BUCKET = "field-photos";
 export const FIELD_CAPTURE_TABLE = "field_captures";
@@ -57,7 +58,7 @@ export function browserSupabase(): SupabaseClient | null {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   // A placeholder left in .env.example must not count as configured, otherwise the app
   // reports "supabase" and then fails every write.
-  if (!url || !key || !url.startsWith("https://") || key.length < 40) {
+  if (!url || !key || !/^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)[:/])/.test(url) || key.length < 40) {
     cached = null;
     return cached;
   }
@@ -85,16 +86,10 @@ export async function pickTransport(): Promise<PickedTransport> {
   const client = browserSupabase();
   if (!client) return demo;
 
-  const { data } = await client.auth.getSession();
-  if (!data.session) return { ...demo, client };
+  // Works with no signal too: a reload on a roof must not send photos to the demo sink.
+  const orgId = await resolveOrg(client, window.localStorage);
 
-  const { data: rows, error } = await client
-    .from("org_members")
-    .select("org_id")
-    .limit(1);
-  const orgId = !error && rows?.length ? (rows[0].org_id as string) : null;
-
-  // Signed in but a member of nothing: every write would be refused by WITH CHECK, so
+  // Signed out, or signed in but a member of nothing: every write would be refused by WITH CHECK, so
   // the sink is the honest choice rather than a queue that can never drain.
   if (!orgId) return { ...demo, client };
 

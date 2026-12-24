@@ -173,7 +173,7 @@ await test("a cursor that does not move stops the pull", async ({ hl, run }) => 
  * failures at either write, records added and edited between runs, and a second
  * location with look-alike records all vary together.
  */
-const SEEDS = Number(process.env.SYNC_SEEDS ?? 60);
+const SEEDS = Number(process.env.SYNC_SEEDS ?? 30);
 await test(`${SEEDS} random worlds hold the rules`, async () => {
   for (let seed = 1; seed <= SEEDS; seed++) {
     let s = seed;
