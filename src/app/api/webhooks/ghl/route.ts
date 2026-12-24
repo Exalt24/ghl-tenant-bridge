@@ -12,7 +12,8 @@
  *   2. SIGNATURE        Ed25519 preferred, RSA legacy until 2026-09-01, fail closed
  *   3. REPLAY WINDOW    reject anything older than 5 minutes
  *   4. TENANT RESOLVE   GHL location_id -> our org_id, unknown location = reject
- *   5. IDEMPOTENCY      unique (provider, event_id) in Postgres, replay = no-op
+ *   5. IDEMPOTENCY      unique (provider, event_id) in Postgres. A replay of a
+ *                       processed event is a no-op; a failed one is claimed again
  *   6. APPLY            write inside the resolved tenant only
  *   7. FAILURE PATH     record the error, bump attempts, dead-letter after N
  *
@@ -31,11 +32,14 @@ import {
   verifyWorkflowBearer,
   isFallbackPath,
 } from "@/lib/workflow-auth";
+import { contactRow, opportunityRow } from "@/lib/ghl-sync";
 
 export const runtime = "nodejs"; // needs node:crypto, not the edge runtime
 
 const REPLAY_WINDOW_MS = 5 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
+/** A row still 'received' after this long belongs to a run that died mid-apply. */
+const STALE_CLAIM_MS = 60 * 1000;
 
 /** Service-role client. NEVER import this into anything client-reachable: the
  *  service role bypasses RLS by design, which is precisely why every tenant
@@ -192,10 +196,13 @@ export async function POST(req: Request) {
 
   if (insErr) {
     // 23505 = unique_violation, i.e. we have already seen this event.
-    if ((insErr as { code?: string }).code === "23505") {
-      return Response.json({ status: "duplicate", eventId }, { status: 200 });
+    if ((insErr as { code?: string }).code !== "23505") {
+      return Response.json({ error: "ledger write failed" }, { status: 500 });
     }
-    return Response.json({ error: "ledger write failed" }, { status: 500 });
+    const claim = await claimRetry(db, eventId);
+    if (claim === "error") return Response.json({ error: "ledger write failed" }, { status: 500 });
+    if (claim === "busy") return Response.json({ status: "in progress", eventId }, { status: 503 });
+    if (claim === "done") return Response.json({ status: "duplicate", eventId }, { status: 200 });
   }
 
   // --- 6. apply + 7. failure path ----------------------------------------
@@ -238,6 +245,47 @@ export async function POST(req: Request) {
 
 type Db = ReturnType<typeof serviceClient>;
 
+/**
+ * The event id is already in the ledger. Seeing it again is a duplicate only if it
+ * was handled: a delivery whose apply failed is what the provider retries, and
+ * answering that retry "duplicate" would lose the event. Each claim is one
+ * conditional UPDATE, so of two concurrent retries only one gets the row.
+ */
+async function claimRetry(db: Db, eventId: string): Promise<"claimed" | "done" | "busy" | "error"> {
+  const now = new Date();
+  const claim = () =>
+    db
+      .from("webhook_events")
+      .update({ status: "received", received_at: now.toISOString() })
+      .eq("provider", "ghl")
+      .eq("event_id", eventId);
+
+  const failed = await claim().eq("status", "failed").select("event_id");
+  if (failed.error) return "error";
+  if (failed.data.length) return "claimed";
+
+  const stale = await claim()
+    .eq("status", "received")
+    .lt("received_at", new Date(now.getTime() - STALE_CLAIM_MS).toISOString())
+    .select("event_id");
+  if (stale.error) return "error";
+  if (stale.data.length) return "claimed";
+
+  const row = await db
+    .from("webhook_events")
+    .select("status")
+    .eq("provider", "ghl")
+    .eq("event_id", eventId)
+    .maybeSingle();
+  if (row.error) return "error";
+  return row.data?.status === "received" || row.data?.status === "failed" ? "busy" : "done";
+}
+
+/**
+ * Contact* and Opportunity* events write their own table. A delivery with no type is
+ * the workflow action, which only sends contacts. Any other typed event is left in
+ * the ledger and writes nothing.
+ */
 async function applyEvent(
   db: Db,
   orgId: string,
@@ -245,32 +293,40 @@ async function applyEvent(
   eventType: string | null,
   body: Record<string, unknown>
 ): Promise<void> {
+  // org_id and location_id come from OUR mapping, never from the payload. If the
+  // payload could name its own org, a valid signature from any GHL agency would
+  // be a cross-tenant write.
+  if (eventType?.startsWith("Opportunity")) {
+    const id = body.id as string | undefined;
+    if (!id) throw new Error("no opportunity id in payload for event type " + eventType);
+    const table = db.from("ghl_opportunities");
+    const { error } =
+      eventType === "OpportunityDelete"
+        ? await table.delete().eq("location_id", locationId).eq("ghl_opportunity_id", id)
+        : await table.upsert(opportunityRow(body, orgId, locationId), {
+            onConflict: "location_id,ghl_opportunity_id",
+          });
+    if (error) throw new Error("opportunity write failed: " + error.message);
+    return;
+  }
+
+  if (eventType && !eventType.startsWith("Contact")) return;
+
   const contact = (body.contact as Record<string, unknown>) ?? body;
   const ghlContactId = (contact.id as string) ?? (contact.contactId as string) ?? null;
   if (!ghlContactId) {
     throw new Error("no contact id in payload for event type " + String(eventType));
   }
 
-  // org_id and location_id come from OUR mapping, never from the payload. If the
-  // payload could name its own org, a valid signature from any GHL agency would
-  // be a cross-tenant write.
-  const { error } = await db.from("ghl_contacts").upsert(
-    {
-      org_id: orgId,
-      location_id: locationId,
-      ghl_contact_id: ghlContactId,
-      first_name: (contact.firstName as string) ?? null,
-      last_name: (contact.lastName as string) ?? null,
-      email: (contact.email as string) ?? null,
-      phone: (contact.phone as string) ?? null,
-      tags: (contact.tags as string[]) ?? [],
-      raw: contact,
-      synced_at: new Date().toISOString(),
-    },
-    { onConflict: "location_id,ghl_contact_id" }
-  );
+  const table = db.from("ghl_contacts");
+  const { error } =
+    eventType === "ContactDelete"
+      ? await table.delete().eq("location_id", locationId).eq("ghl_contact_id", ghlContactId)
+      : await table.upsert(contactRow({ ...contact, id: ghlContactId }, orgId, locationId), {
+          onConflict: "location_id,ghl_contact_id",
+        });
 
-  if (error) throw new Error("contact upsert failed: " + error.message);
+  if (error) throw new Error("contact write failed: " + error.message);
 }
 
 /** Health endpoint. Surfaces the legacy-signature cutover as an operational
