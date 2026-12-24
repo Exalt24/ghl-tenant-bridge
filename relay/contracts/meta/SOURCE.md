@@ -1,6 +1,6 @@
 # Meta Conversions API: where each fixture comes from
 
-Retrieved 2026-10-22 from pages saved in the research run's evidence folder (`evidence/A-capi`). Nothing here was captured from a real Meta account, a real Pixel or a real token, so no fixture is `observed`.
+Retrieved 2026-10-22 from pages saved in the research run's evidence folder (`evidence/A-capi`). The `doc` and `ASSUMED` fixtures were not captured from a real account. One fixture, `events.observed.json`, was captured on 2026-12-24 from a real dataset.
 
 Provenance tags: `doc` means copied or derived from a vendor page. `ASSUMED` means the evidence does not state it, and a test or a comment says what would settle it.
 
@@ -10,6 +10,7 @@ Provenance tags: `doc` means copied or derived from a vendor page. `ASSUMED` mea
 | `fbc.doc.json` | doc | https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/fbp-and-fbc (updated Jan 9, 2026) | The fbc format, creation time in milliseconds, subdomain index 1 on a server, the case sensitive fbclid, the page's example fbc and fbp. |
 | `server_event.doc.json` | doc | https://developers.facebook.com/docs/marketing-api/conversions-api/using-the-api, `.../parameters/server-event-parameters` (updated Oct 15, 2026) and `.../deduplicate-pixel-and-server-events` | Endpoint shape, required fields, website event requirements, the 7 day event_time rule, action_source values, the `test_event_code` position and what it does, the 48 hour Pixel and server window. |
 | `errors.doc.json` | doc for the error object, the code names and the usage header, ASSUMED for which HTTP status each code arrives with | https://developers.facebook.com/docs/graph-api/guides/error-handling and https://developers.facebook.com/documentation/ads-commerce/marketing-api/overview/rate-limiting | The Graph error object, codes 1, 2, 4, 17, 102, 190, 341 from the generic table, 613 and the 80000 series from the rate limit page, and `estimated_time_to_regain_access` in minutes. |
+| `events.observed.json` | observed | https://graph.facebook.com (our own dataset, test mode, 2026-12-24) | The reply to an accepted event, to the same `event_id` sent twice (both answered `events_received: 1`), and to an unparseable token (HTTP 400, code 190). |
 | `response.assumed.json` | ASSUMED | none | A plausible success body. No saved page shows one. A 2xx is the only documented success signal. |
 | `insights.doc.json` | doc | https://developers.facebook.com/docs/marketing-api/insights (updated Apr 27, 2026) and https://developers.facebook.com/docs/marketing-api/reference/ad-account/insights | The Insights edge for the pull: the endpoint, `level`, `time_increment`, `time_range`, the field types (`spend` a numeric string, `account_currency` its own string), the page's example response, and the 15 minute refresh and 28 day stability statement. |
 | `paging.doc.json` | doc | https://developers.facebook.com/docs/graph-api/results | The paging rule: stop only when `next` is absent, a page can be empty and still carry `next`, a cursor is never stored. |
@@ -34,4 +35,4 @@ Provenance tags: `doc` means copied or derived from a vendor page. `ASSUMED` mea
 
 ## Not covered
 
-Any answer from a real Pixel or a real ad account (Insights). The page-side half of deduplication (a browser Pixel's `eventID` matching the server `event_id`) is not built; the relay only reuses a page `eventID` when the lead carries one.
+Any answer from a real ad account (Insights), a browser Pixel, or an event sent outside test mode. Whether Meta keeps only one of two copies with the same `event_id` was not seen: both posts are acknowledged. The page-side half of deduplication (a browser Pixel's `eventID` matching the server `event_id`) is not built; the relay only reuses a page `eventID` when the lead carries one.

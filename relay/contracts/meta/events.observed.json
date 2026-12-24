@@ -1,0 +1,7 @@
+{
+  "provenance": "observed",
+  "note": "Captured 2026-12-24 from graph.facebook.com v26.0 by running relay/sinks/capi.py once against a dataset on our own Meta business portfolio, in test mode (test_event_code). Trace ids removed. No ad was run and no real person's data was sent.",
+  "accepted": {"status": 200, "body": {"events_received": 1, "messages": []}},
+  "same_event_id_sent_again": {"status": 200, "body": {"events_received": 1, "messages": []}},
+  "unparseable_token": {"status": 400, "body": {"error": {"message": "Invalid OAuth access token - Cannot parse access token", "type": "OAuthException", "code": 190}}}
+}

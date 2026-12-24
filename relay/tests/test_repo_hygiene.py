@@ -188,9 +188,11 @@ def test_every_integration_is_built_and_each_row_says_what_ran_and_what_did_not(
         assert rows[name][3].startswith("doc:"), name
         if name == "Google Sheets":  # the one integration with real captured answers, said exactly
             assert "Observed 2026-10-23 with a user token, not a service account" in rows[name][3], name
+        elif name == "Meta Conversions API":
+            assert "observed 2026-12-24" in rows[name][3], name
         else:
             assert "observed" not in rows[name][3].lower(), name
-        assert "No real" in rows[name][2], name  # the "what did not" cell names the real account that was never used
+        assert "No real" in rows[name][2] or "No browser Pixel" in rows[name][2], name  # the "what did not" cell names the real account that was never used
         assert "ASSUMED" in " ".join(rows[name]) or name in ("Slack",), name  # a doc only integration names what is assumed
     assert "Not deployed" in rows["Railway"][1] or "not deployed" in rows["Railway"][1]
     assert "tools/container_smoke.py" in rows["Docker"][1] and "No orchestrated deployment" in rows["Docker"][2]

@@ -1,6 +1,7 @@
 """The contracts folders: every vendor has a SOURCE.md, every fixture is named in it and carries a provenance tag, and the
-HighLevel fixtures behave as the code expects. Only the Google folder has `observed` fixtures (the real Sheets API, 2026-10-23,
-a user OAuth token on a scratch spreadsheet); every other vendor is `doc` or ASSUMED, because nothing else ran against a real vendor."""
+HighLevel fixtures behave as the code expects. Only the Google folder (the real Sheets API, 2026-10-23, a user OAuth token on a scratch
+spreadsheet) and the Meta folder (one test mode run against our own dataset, 2026-12-24) have `observed` fixtures; every other vendor is
+`doc` or ASSUMED."""
 
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ from relay.sinks import registry
 CONTRACTS = Path(__file__).resolve().parents[1] / "contracts"
 VENDORS = ["slack", "make", "meta", "google", "ghl", "windsor", "fathom"]
 TAGS = (".doc.", ".assumed.", ".rfc7523.")
-OBSERVED_VENDORS = {"google"}  # the only vendor with fixtures captured from the real API (2026-10-23, user OAuth token, scratch sheet)
+OBSERVED_VENDORS = {"google", "meta"}  # the vendors with fixtures captured from the real API
 
 
 def raw(obj) -> bytes:
@@ -28,7 +29,9 @@ def test_every_vendor_folder_has_a_source_file_and_nothing_else_is_unlisted():
     for vendor in VENDORS:
         source = (CONTRACTS / vendor / "SOURCE.md").read_text(encoding="utf-8")
         assert "Retrieved 2026-10-22" in source, vendor
-        if vendor in OBSERVED_VENDORS:
+        if vendor == "meta":
+            assert "2026-12-24" in source and "test mode" in source and "outside test mode" in source, vendor
+        elif vendor == "google":
             # Said exactly: observed with a USER token on a scratch sheet, and what was NOT observed.
             assert "2026-10-23" in source and "USER OAuth" in source and "NOT observed" in source and "service account JWT sign-in" in source, vendor
         else:
@@ -50,7 +53,7 @@ def test_every_fixture_is_valid_json_and_the_source_tables_use_only_the_three_pr
         assert rows, vendor
         for row in rows:
             provenance = row.split("|")[2].strip()
-            assert re.match(r"^(doc|ASSUMED|observed 2026-10-23, user OAuth token, scratch spreadsheet$)", provenance), (vendor, row[:60])
+            assert re.match(r"^(doc|ASSUMED|observed 2026-10-23, user OAuth token, scratch spreadsheet$|observed$)", provenance), (vendor, row[:60])
             if provenance.startswith("observed"):
                 assert vendor in OBSERVED_VENDORS and ".observed." in row.split("|")[1], row[:60]
 

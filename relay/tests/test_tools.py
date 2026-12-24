@@ -41,15 +41,18 @@ def test_the_real_readme_makes_no_claim_stronger_than_its_fixtures():
     assert claims.main([]) == 0
 
 
-def test_only_google_has_observed_fixtures_and_its_readme_row_still_never_says_verified_or_live():
+def test_only_google_and_meta_have_observed_fixtures_and_their_readme_rows_never_say_verified_or_live():
     # Observed means a real answer was captured (user OAuth token, scratch sheet, 2026-10-23), not that the integration is verified:
     # the service account sign-in and the relay's own HTTP client never ran against Google. The checker relaxes for an observed
     # vendor, so this test keeps the Google row to the words of what was observed.
-    assert claims.observed_vendors(RELAY / "contracts") == {"google"}
+    assert claims.observed_vendors(RELAY / "contracts") == {"google", "meta"}
     text = (RELAY / "README.md").read_text(encoding="utf-8")
     rows = [l for l in text.splitlines() if l.startswith("| Google Sheets |")]
     assert len(rows) == 1 and "user OAuth token" in rows[0] and "not a service account" in rows[0]
     assert not claims.FORBIDDEN.search(rows[0]), claims.FORBIDDEN.search(rows[0])
+    meta = [l for l in text.splitlines() if l.startswith("| Meta Conversions API |")]
+    assert len(meta) == 1 and "test_event_code" in meta[0] and "No browser Pixel" in meta[0]
+    assert not claims.FORBIDDEN.search(meta[0].replace("RELAY_LIVE", "")), claims.FORBIDDEN.search(meta[0])
 
 
 @pytest.mark.parametrize(
