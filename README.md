@@ -6,13 +6,13 @@
 
 *One unedited recording: the signal drops, four photos queue locally, then the queue drains to empty on its own.*
 
-Multi-tenant GoHighLevel to Supabase bridge with PostGIS storm matching and an offline photo capture queue. It does keyless geocoding and county parcel lookup. The HighLevel sandbox builds (a lead welcome workflow, a pipeline, funnel and course, custom fields and calendars, a snapshot, white label and single sign on, a Voice AI receptionist and a lead follow-up), with what each one measured and what it could not do, are written up in [docs/sandbox-builds.md](docs/sandbox-builds.md).
+Multi-tenant GoHighLevel to Supabase bridge with a [pull sync](#pull-sync-from-highlevel) for contacts and opportunities, a webhook receiver, PostGIS storm matching and an offline photo capture queue. It does keyless geocoding and county parcel lookup. The HighLevel sandbox builds (a lead welcome workflow, a pipeline, funnel and course, custom fields and calendars, a snapshot, white label and single sign on, a Voice AI receptionist and a lead follow-up), with what each one measured and what it could not do, are written up in [docs/sandbox-builds.md](docs/sandbox-builds.md).
 
 Built by driving the real APIs rather than reading about them. **Measured numbers were measured on this machine, browser and iOS facts are cited from vendor docs, and unimplemented things are listed as gaps.**
 
-- **12 test suites that print a count, 323 counted assertions in all.** They run against a real Postgres, a real browser and live third-party APIs. The published-keys diff and the live tenant isolation check report pass or fail. The edge worker has its own tests. Per-suite counts are under Tests.
+- **15 test suites that print a count, 363 counted assertions in all.** They run against a real Postgres, a real browser, live third-party APIs and, for the sync and the webhook route, stand-in servers. The published-keys diff and the live tenant isolation check report pass or fail. The edge worker has its own tests. Per-suite counts are under Tests.
 - The suites that touch a live service run a **positive control before the negative test**, so a broken request cannot pass for a refusal.
-- **Register, stated plainly:** the database and storage are a real hosted Supabase project. The Next.js app runs locally. So this is "built, tested, and running against a real hosted backend".
+- **Register, stated plainly:** the Next.js app runs locally. The transport and RLS suite was written and run against a hosted Supabase project, which the free plan had paused by 2026-12-24, so the pull sync and the Android run below used the local Supabase stack (`npx supabase start`).
 
 ---
 
@@ -23,6 +23,43 @@ A roofer stands on a roof with no signal. He takes four photos and drives away. 
 The recording at the top shows the signal dropping and four photos queueing on the device. When the signal returns, the queue drains to empty on its own. `tests/offline-drain.e2e.mjs` asserts that the server received nothing while offline, then checks the server's own counter after the drain.
 
 Screenshots, test output and design reasoning: [docs/offline-queue.md](docs/offline-queue.md).
+
+### Run on an Android emulator
+
+On 2026-12-24 the production build of `/capture` ran in Chrome 113 on an Android 14 emulator, against the local Supabase stack. The emulator was not a physical phone, and the photo came from its virtual camera.
+
+| Step | What the screen and the server showed |
+|---|---|
+| [Sign in](docs/screenshots/android-emulator/1-signed-in.png) | Photos go to Supabase. |
+| [Airplane mode on, tunnel to the PC removed, page reloaded](docs/screenshots/android-emulator/2-offline-reload.png) | The page loads from the service worker and still routes to Supabase. |
+| [Photo taken with the camera](docs/screenshots/android-emulator/3-photo-taken-offline.png) | Queued on the device. No row and no object on the server. |
+| [Chrome force-stopped and reopened, still offline](docs/screenshots/android-emulator/4-queued-after-browser-killed.png) | The photo is still queued. |
+| [Airplane mode off, nothing touched](docs/screenshots/android-emulator/5-reconnected-queue-empty.png) | The queue is empty. One `field_captures` row and one 27,058 byte storage object, received 65 seconds after capture. |
+
+The run needed one fix first. A page reloaded with no signal could not look up the user's organisation, so it routed captures to the demo sink. The last answer is now kept on the device (`src/lib/org-cache.ts`); RLS still decides what may be written.
+
+---
+
+## Pull sync from HighLevel
+
+`scripts/ghl-sync.mjs` pulls one sub-account's contacts and opportunities through HighLevel API v2 into Postgres. Rows are upserted on the location and HighLevel id, and the cursor is saved after each page, so a stopped run continues where it was.
+
+```bash
+GHL_PIT=... node --env-file=.env.local scripts/ghl-sync.mjs --location <id>   # --page-size, --max-pages, --only
+```
+
+Run on 2026-12-24 against a HighLevel developer sandbox, into the local Supabase stack:
+
+| Run | Read back from Postgres |
+|---|---|
+| Sub-account B, page size 3, stopped after one page | 3 contacts, 3 opportunities, cursor saved |
+| Resumed | 10 contacts, 7 opportunities, all 7 pointing at a pulled contact |
+| Two more full pulls | 10 and 7, no duplicates |
+| Sub-account A | 1 contact, 0 opportunities |
+
+A separate query to HighLevel returned the same ids for both. The webhook route, on the built app, answered 401 without the shared secret, processed a delivery I built from a sandbox contact, and answered `duplicate` to the replay. HighLevel itself did not send that delivery.
+
+The sync runs by hand, one way, with no schedule. It does not remove rows for records deleted in HighLevel (the webhook's delete events do).
 
 ---
 
@@ -51,10 +88,11 @@ Source: [HighLevel Webhook Integration Guide](https://marketplace.gohighlevel.co
 | `supabase/migrations/0005_farm_lists.sql` | Farm lists of GPS points and polygons: every plot gets a status and a reason code, and `plot_overlaps` gives hectares and percent against a reference layer on geography. See [Farm lists](#farm-lists). |
 | `src/lib/geocode.ts` | US Census geocoding, keyless. Honest that it returns a block-face interpolation, not a rooftop. |
 | `src/lib/parcels.ts` | County ArcGIS parcel lookup. Envelope-only, because a point query silently matches nothing. |
+| `src/lib/ghl-sync.ts` | The pull sync: paging, retry on 429 and 5xx, a saved cursor, refusal of another location's records. |
 | `src/lib/ghl-signature.ts` | Dual Ed25519 / legacy-RSA verification, sunset-aware, fails closed. |
 | `src/lib/ghl-oauth.ts` | OAuth install, rotating refresh, agency-to-location exchange. Proven live. |
 | `src/lib/noaa.ts` / `src/lib/swdi.ts` | Live NWS alerts and historical hail via NCEI SWDI, both keyless. |
-| `src/app/api/webhooks/ghl/route.ts` | The receiver: verify, replay window, tenant resolve, idempotency, apply, dead-letter. |
+| `src/app/api/webhooks/ghl/route.ts` | The receiver: verify, replay window, tenant resolve, idempotency, apply contact and opportunity events, retry a failed one, dead-letter. |
 | `edge/` | A Cloudflare Worker that verifies GHL's Ed25519 signature, stores each delivery once in D1 and forwards it through a Queue with a dead letter queue. A Hono app serves the webhook route and a bearer-protected admin API, a Cloudflare Workflow replays a dead delivery with retries and backoff, and Drizzle ORM covers the D1 reads and a PostgreSQL export. Its own tests, including real workerd. See [edge/README.md](edge/README.md). |
 | `relay/` | A Python and Flask relay: takes a GoHighLevel lead delivery and fans it out to Slack, a Make webhook, Meta Conversions API and Google Sheets, at least once, with a stored outcome per sink, on SQLite or Postgres. It also pulls ad spend from Meta Insights and Windsor.ai, receives Fathom webhooks and reconciles a payments CSV. Built against the vendors' documented contracts and tested with local stand-in servers written from their saved pages, plus one check of the Google Sheets calls with my own sign-in and one Conversions API run against my own Meta dataset in test mode, where Meta answered `events_received: 1`. See [relay/README.md](relay/README.md) and the runnable [cutover demo](relay/docs/demo.md). |
 | `leaddesk/` | A lead desk on Postgres, the lead management core of a CRM: CSV import that skips a person already on the desk by normalised phone or email (counts per batch), search by any spelling or the last digits of a phone number, prospect to lead conversion that is safe when run twice at once, pipeline stages with a step graph, assignment to active agents, append only notes and one open callback per lead, and call recordings stored by reference and linked to the CRM lead that owns the caller's number. 110 tests on PostgreSQL 17 on 2026-12-23 and 42 of 42 breakages caught on 2026-12-18; the rules are in the database as well as the code, and a test inserts past the code to prove each. No HighLevel or dialer calls, no web screen. See [leaddesk/README.md](leaddesk/README.md). |
@@ -88,6 +126,10 @@ node tests/swdi.test.mjs           # 23  live SWDI, bbox proven both ways
 node tests/geo.test.mjs            # 31  live Census + live county parcels
 node tests/outbox.test.mjs         # 56  state machine, all deps injected
 node tests/outbox.browser.mjs      # 33  real Chromium, survives a reload
+node tests/ghl-sync.test.mjs       # 12  stand-in HighLevel and PostgREST, 30 random worlds
+node tests/webhook-route.test.mjs  # 19  the route itself, real Ed25519 with a test key
+node tests/org-cache.test.mjs      # 9   which organisation, with no signal
+node tests/sync_and_webhook_mutants.mjs  # 20 of 20 mutants (2026-12-24)
 node tests/offline-drain.e2e.mjs   # 9   capture offline, reconnect, queue empties
 python tests/postgis.test.py        # 25  real migrations on real Postgres
 python tests/farm_lists.test.py     # 61  farm-list intake on real PostGIS
@@ -118,10 +160,10 @@ Reverting the coordinate order in `0002_postgis.sql` produced 5 failures. They i
 npm install
 cp .env.example .env.local          # then fill in
 
-# Supabase, or Postgres 17 with PostGIS plus tests/supabase_shim.sql (auth.uid()); apply 0001 to 0005 in order
+# Supabase, or Postgres 17 with PostGIS plus tests/supabase_shim.sql (auth.uid()); apply 0001 to 0006 in order (`npx supabase start` does it for a local stack)
 psql "$SUPABASE_DB_URL" -f supabase/migrations/0001_schema.sql
 psql "$SUPABASE_DB_URL" -f supabase/migrations/0002_postgis.sql
-psql "$SUPABASE_DB_URL" -f supabase/migrations/0003_field_captures.sql   # then 0004_storage_field_photos.sql (needs Supabase's storage schema) and 0005_farm_lists.sql
+psql "$SUPABASE_DB_URL" -f supabase/migrations/0003_field_captures.sql   # then 0004_storage_field_photos.sql (needs Supabase's storage schema), 0005_farm_lists.sql and 0006_pull_sync.sql
 
 npm run build
 DEMO_SINK=1 npm start               # http://localhost:3000/capture
@@ -152,8 +194,8 @@ Why the PostGIS suite ran on a shim first, and what replaced it: [docs/SUPABASE_
 
 ## Scope and next steps
 
-- **Runs locally.** The Next.js app runs on a local machine against the hosted Supabase project.
-- **iOS is documentation, not measurement.** The browser suite is Chromium on Windows. It proves the adapter is correct against the standard APIs. The seven-day eviction and the smaller iOS quota are cited from WebKit's own docs. They have not been reproduced on a device here.
+- **Runs locally.** The Next.js app runs on a local machine.
+- **iOS is documentation, not measurement.** The browser suite is Chromium on Windows. It proves the adapter is correct against the standard APIs. The seven-day eviction and the smaller iOS quota are cited from WebKit's own docs. They have not been reproduced on a device here. Android was run on an emulator, not a physical phone.
 - **Webhook subscription registration is UI-only** on both paths, by the vendor's design. Both paths are handled in code. Neither can be created by API.
 - **No live authenticated write to a customer's production account.** The sandbox work is real. A production write is not claimed.
 - **The workflow path is unsigned** and cannot be made otherwise. Prefer Marketplace app

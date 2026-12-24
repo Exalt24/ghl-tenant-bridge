@@ -9,7 +9,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "sh tests/run_all.sh",
-    "test:logic": "node tests/outbox.test.mjs && node tests/geo.test.mjs && node tests/signature.test.mjs && node tests/workflow-auth.test.mjs",
+    "test:logic": "node tests/outbox.test.mjs && node tests/ghl-sync.test.mjs && node tests/webhook-route.test.mjs && node tests/org-cache.test.mjs && node tests/geo.test.mjs && node tests/signature.test.mjs && node tests/workflow-auth.test.mjs",
     "test:browser": "node tests/outbox.browser.mjs",
     "test:postgis": "python tests/postgis.test.py",
     "test:farmlists": "python tests/farm_lists.test.py",

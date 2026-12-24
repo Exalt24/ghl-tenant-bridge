@@ -21,6 +21,9 @@ run "noaa live (17 checks)"      node tests/noaa.test.mjs
 run "swdi live (23 checks)"      node tests/swdi.test.mjs
 run "geo live (31 checks)"       node tests/geo.test.mjs
 run "outbox logic (56 checks)"   node tests/outbox.test.mjs
+run "pull sync (12 checks)"      node tests/ghl-sync.test.mjs
+run "webhook route (19 checks)"  node tests/webhook-route.test.mjs
+run "org cache (9 checks)"       node tests/org-cache.test.mjs
 run "ghl setup offline (53 checks)" python tests/ghl_setup.test.py
 run "ghl voice ai offline (54 checks)" python tests/ghl_voice_ai.test.py
 run "ghl lead follow-up offline (51 checks)" python tests/ghl_lead_followup.test.py

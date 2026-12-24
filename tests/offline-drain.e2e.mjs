@@ -12,7 +12,7 @@ const { chromium } = createRequire(import.meta.url)(
   "C:/Users/Dax/AppData/Roaming/npm/node_modules/playwright/index.js"
 );
 
-const BASE = "http://127.0.0.1:3111";
+const BASE = process.env.BASE_URL ?? "http://127.0.0.1:3111";
 const fails = [];
 const check = (n, c, d = "") => {
   console.log(`  ${c ? "PASS" : "FAIL"}  ${n}${c ? "" : ` (${d})`}`);

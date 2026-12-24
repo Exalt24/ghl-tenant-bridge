@@ -26,6 +26,13 @@ jobs:
           node tests/outbox.test.mjs
           node tests/signature.test.mjs
           node tests/workflow-auth.test.mjs
+          node tests/org-cache.test.mjs
+      - name: Pull sync and webhook route, on stand-in servers, and their mutants
+        run: |
+          node tests/ghl-sync.test.mjs
+          node tests/webhook-route.test.mjs
+          node tests/sync_and_webhook_mutants.mjs
+      - run: npm run build
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
