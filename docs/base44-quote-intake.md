@@ -57,4 +57,4 @@ All three read-backs passed. A fourth submission with the email `not-an-email` s
 
 - The Base44 app was not given a custom domain or a removed badge (paid features), so the free-plan badge is still on the page.
 - No real visitor, no real resort and no production HighLevel account were involved.
-- One page, one pipeline, no retry or queue between the function and HighLevel, and the function keeps no copy of its own. A refused HighLevel call was not provoked in this run, so how the form shows it is untested.
+- One page, one pipeline, no retry or queue between the function and HighLevel, and the function keeps no copy of its own. A second quote from the same email used to show HighLevel's duplicate-opportunity error on the form. On 2026-12-27 a builder prompt changed the function to update that guest's card instead: two quotes from one invented guest left one card at the newer total with both notes, read back through the API. Any other HighLevel failure is meant to show a plain retry message, and that branch has not been provoked, so it is untested.
