@@ -51,6 +51,12 @@ jobs:
       - name: Pipedrive pipeline report, on a stand-in server (no token)
         run: python -m unittest test_report
         working-directory: pipedrive
+      - name: Open house sign-in for Follow Up Boss, on a stand-in server (no key)
+        run: |
+          pip install segno==1.6.6 opencv-python-headless==4.10.0.84
+          python -m unittest test_openhouse
+          python mutants.py
+        working-directory: followupboss
 
   # The SMS bridge, on stand-in servers for the gateway and HighLevel: no phone, no token, no network beyond localhost.
   sms-provider:
