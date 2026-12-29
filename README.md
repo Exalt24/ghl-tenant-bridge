@@ -6,7 +6,7 @@
 
 *One unedited recording: the signal drops, four photos queue locally, then the queue drains to empty on its own.*
 
-Multi-tenant GoHighLevel to Supabase bridge with a [pull sync](#pull-sync-from-highlevel) for contacts and opportunities, a webhook receiver, PostGIS storm matching and an offline photo capture queue. It does keyless geocoding and county parcel lookup. The HighLevel sandbox builds (a lead welcome workflow, a pipeline, funnel and course, custom fields and calendars, a snapshot, white label and single sign on, a Voice AI receptionist and a lead follow-up), with what each one measured and what it could not do, are written up in [docs/sandbox-builds.md](docs/sandbox-builds.md).
+Multi-tenant GoHighLevel to Supabase bridge with a [pull sync](#pull-sync-from-highlevel) for contacts and opportunities, a webhook receiver, PostGIS storm matching and an offline photo capture queue. It does keyless geocoding and county parcel lookup. The HighLevel sandbox builds (a lead welcome workflow with a Make.com scenario, a pipeline, funnel and course, custom fields and calendars, a snapshot, white label and single sign on, a Voice AI receptionist and a lead follow-up), with what each one measured and what it could not do, are written up in [docs/sandbox-builds.md](docs/sandbox-builds.md).
 
 Built by driving the real APIs rather than reading about them. **Measured numbers were measured on this machine, browser and iOS facts are cited from vendor docs, and unimplemented things are listed as gaps.**
 
