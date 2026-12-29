@@ -1,0 +1,17 @@
+{
+  "company": "Your company",
+  "utc_offset_hours": 8,
+  "time_zone_name": "AWST",
+  "quote_stage": "Quote sent",
+  "kw_field": "<opportunity custom field id for solar kW>",
+  "kwh_field": "<opportunity custom field id for battery kWh>",
+  "extras_field": "<opportunity custom field id for other products sold>",
+  "lost_reason_field": "<opportunity custom field id for the reason a deal was lost>",
+  "quote_date_field": "<opportunity custom field id for the date the quote went out, or leave empty>",
+  "quote_follow_up_days": 3,
+  "stale_days": 14,
+  "reactivate_after_days": 60,
+  "targets": {"<user id>": 160000},
+  "commission_percent": {"<user id>": "2.5"},
+  "holidays": []
+}
