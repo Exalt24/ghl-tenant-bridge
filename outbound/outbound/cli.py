@@ -13,8 +13,8 @@
     smartlead-stats     the counts of one Smartlead campaign
     acquisity-create    an Acquisity campaign as a draft with steps and leads, then what is still missing (never launches)
     acquisity-stats     the numbers of one Acquisity campaign
-    webhook-event       verify one saved Smartlead or Acquisity delivery and act on it
-    webhook-serve       receive Smartlead or Acquisity deliveries over HTTP
+    webhook-event       verify one saved Smartlead, Acquisity or SendGrid delivery and act on it
+    webhook-serve       receive Smartlead, Acquisity or SendGrid deliveries over HTTP
 
 Exit codes: 0 done, 1 a check found a problem, 2 a configuration or usage error.
 """
@@ -445,7 +445,7 @@ def build_parser() -> argparse.ArgumentParser:
     ast_.add_argument("--campaign-id", required=True)
     ast_.set_defaults(func=cmd_acquisity_stats)
 
-    for name, func, text in (("webhook-event", cmd_webhook_event, "verify and act on one saved Smartlead or Acquisity delivery"), ("webhook-serve", cmd_webhook_serve, "receive Smartlead or Acquisity deliveries over HTTP")):
+    for name, func, text in (("webhook-event", cmd_webhook_event, "verify and act on one saved Smartlead, Acquisity or SendGrid delivery"), ("webhook-serve", cmd_webhook_serve, "receive Smartlead, Acquisity or SendGrid deliveries over HTTP")):
         w_ = sub.add_parser(name, help=text)
         w_.add_argument("--vendor", choices=webhooks.VENDORS, required=True)
         w_.add_argument("--secret-env", required=True, help="the NAME of the environment variable that holds the signing secret")

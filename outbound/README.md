@@ -15,6 +15,7 @@ The full guide, with every command, the verdict mappings, the sources with their
 - `triage`: classifies replies, sends interested ones to HighLevel as a contact and an opportunity once per reply id, and writes unsubscribes to the suppression list.
 - `smartlead-create`, `smartlead-accounts`, `smartlead-stats`: a Smartlead draft campaign with its sequence, inboxes and leads in batches of up to 1000 with an idempotency key each, the connected inboxes, and the campaign counts. The campaign starts only with `--start`.
 - `acquisity-create`, `acquisity-stats`: an Acquisity draft campaign through its asynchronous operations API (poll with backoff, a timed out batch never resent), a readiness report and the metrics. It has no launch call.
+- `outbound.sendgrid` (library): sends through SendGrid only when our list and SendGrid's unsubscribes and bounces allow it, never twice after a server error; its signed events (ECDSA over the raw bytes) feed the same suppression file through `webhook-serve --vendor sendgrid`.
 - `webhook-event`, `webhook-serve`: Smartlead and Acquisity reply and unsubscribe events, signature checked over the raw bytes inside a five minute window, routed once per event id through the same ledger and suppression list as `triage`.
 
 ## Run it
@@ -31,7 +32,7 @@ Expected: the suite passes, and the last command prints a ramp from 5 to 40 emai
 
 ## Tests
 
-`python -m pytest -q` runs the suite against eight stand-in HTTP servers, each with a positive control first, and seeded property tests for the cleaner, the retry loop, batching and routing. `python tests/mutants.py` breaks one guard per mutant and requires the suite to go red. The measured counts and their date are in the [guide](../docs/cold-email-ops.md#tests).
+`python -m pytest -q` runs the suite against nine stand-in HTTP servers, each with a positive control first, and seeded property tests for the cleaner, the retry loop, batching and routing. `python tests/mutants.py` breaks one guard per mutant and requires the suite to go red. The measured counts and their date are in the [guide](../docs/cold-email-ops.md#tests).
 
 ## Limits
 

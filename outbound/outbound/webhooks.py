@@ -1,4 +1,4 @@
-"""Receive a reply or unsubscribe event from Smartlead or Acquisity and act on it once.
+"""Receive a reply or unsubscribe event from Smartlead, Acquisity or SendGrid and act on it once.
 
 Order of work for every delivery, and the status each stop answers (a vendor retries anything that is not a 2xx):
     1. the signature over the exact raw bytes, with a timestamp inside the tolerance either way   -> 401 on any failure, nothing parsed
@@ -11,7 +11,8 @@ A second delivery of the same reply finds its ledger row and does nothing; a fai
 
 Smartlead signs in the Standard Webhooks way (headers webhook-id, webhook-timestamp, webhook-signature `v1,<base64>` over `id.timestamp.body`, key = the
 base64 bytes after `whsec_`). Acquisity signs `t=<unix>,v1=<hex hmac_sha256(t.body)>` in X-Acquisity-Signature; that its key is the secret string as shown is
-ASSUMED (contracts/acquisity/SOURCE.md).
+ASSUMED (contracts/acquisity/SOURCE.md). SendGrid signs a list of events with ECDSA (see sendgrid.py); its retries carry the same signature and
+putting an address on a list twice changes nothing, so no time window is applied to it.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
 
+from . import sendgrid
 from .highlevel import HighLevel, Ledger, route_replies
 from .http import LOCAL_HOSTS, ConfigError, VendorError
 from .instantly import Reply
@@ -35,7 +37,7 @@ from .suppression import Suppression
 TOLERANCE_S = 300  # five minutes, both ways
 MAX_BODY_BYTES = 1024 * 1024
 MAX_DRAIN_BYTES = 8 * MAX_BODY_BYTES  # how much of a refused body is read and thrown away
-VENDORS = ("smartlead", "acquisity")
+VENDORS = ("smartlead", "acquisity", "sendgrid")
 
 
 class WebhookError(Exception):
@@ -97,11 +99,22 @@ def verify_acquisity(secret: str, headers: dict[str, str], raw: bytes, *, now: f
         raise WebhookError("signature")
 
 
+def verify_sendgrid(public_key: str, headers: dict[str, str], raw: bytes) -> None:
+    h = _lower(headers)
+    sig, ts = h.get(sendgrid.SIGNATURE_HEADER), h.get(sendgrid.TIMESTAMP_HEADER)
+    if not sig or not ts:
+        raise WebhookError("missing_signature")
+    if not sendgrid.signature_is_valid(public_key, sig, ts, raw):
+        raise WebhookError("signature")
+
+
 def verify(vendor: str, secret: str, headers: dict[str, str], raw: bytes, *, now: float, tolerance: int = TOLERANCE_S) -> None:
     if vendor == "smartlead":
         verify_smartlead(secret, headers, raw, now=now, tolerance=tolerance)
     elif vendor == "acquisity":
         verify_acquisity(secret, headers, raw, now=now, tolerance=tolerance)
+    elif vendor == "sendgrid":
+        verify_sendgrid(secret, headers, raw)
     else:
         raise ConfigError(f"vendor must be one of {', '.join(VENDORS)}")
 
@@ -176,6 +189,8 @@ class Receiver:
             payload = json.loads(raw.decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
             return 400, {"error": "not_json"}
+        if self.vendor == "sendgrid":
+            return self._sendgrid(payload)
         if not isinstance(payload, dict):
             return 400, {"error": "not_an_object"}
         try:
@@ -184,6 +199,12 @@ class Receiver:
             return 400, {"error": exc.reason}
         except VendorError as exc:
             return 500, {"error": exc.kind}
+
+    def _sendgrid(self, events: Any) -> tuple[int, dict[str, Any]]:
+        if not isinstance(events, list) or not all(isinstance(e, dict) for e in events):
+            return 400, {"error": "not_a_list_of_events"}
+        added = sum(self._suppress(email) for email in map(sendgrid.opted_out, events) if email)
+        return 200, {"ok": True, "events": len(events), "suppressed": added}
 
     def _suppress(self, email: str) -> bool:
         added = self.suppression.add(email)

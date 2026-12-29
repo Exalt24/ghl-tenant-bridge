@@ -21,6 +21,7 @@ Status 2026-12-19: the tests, the stand-in servers and the mutation check all ru
 | Smartlead campaign | `smartlead-create`, `smartlead-accounts`, `smartlead-stats` | Creates a draft campaign, saves its sequence, attaches inboxes, uploads leads in batches and reads the counts; lists the connected inboxes |
 | Acquisity campaign | `acquisity-create`, `acquisity-stats` | Creates a draft campaign through the asynchronous operations API, saves its sequence, uploads leads, reports readiness and reads the metrics; never launches |
 | Reply webhooks | `webhook-event`, `webhook-serve` | Verifies the signature of a Smartlead or Acquisity event over the raw bytes, then routes a reply or suppresses an unsubscribe once per event id |
+| SendGrid sending and events | `outbound.sendgrid`, `webhook-event`, `webhook-serve` | Sends one message only after our list and SendGrid's unsubscribes and bounces say yes, and turns signed hard bounce, spam report and unsubscribe events into suppression lines |
 
 ## Setup and tests
 
@@ -236,9 +237,19 @@ python -m outbound --config examples/config.example.json webhook-serve --vendor 
 
 Smartlead signs with the Standard Webhooks scheme (`webhook-id`, `webhook-timestamp`, `webhook-signature` as `v1,` and a base64 HMAC-SHA256 over `id.timestamp.body`, keyed by the bytes after `whsec_` decoded from base64). Acquisity signs with `X-Acquisity-Signature: t=<unix>,v1=<hmac_sha256(t.body)>`. The receiver checks the signature over the exact raw bytes before it parses anything, compares in constant time, accepts every `v1` value in the header, and refuses a timestamp more than five minutes away in either direction. A bad or stale signature is a 401 and nothing is read or written. An Acquisity `endpoint.verification` event is answered with its challenge. A reply is classified and routed through the same ledger as `triage`, under the id `smartlead:<id>` or `acquisity:<id>`, so a redelivery is `already done`; an unsubscribe event, or an Acquisity reply flagged do not contact, goes to the suppression file. A failure before the durable write is a 500 so the vendor sends the event again. The Acquisity key bytes of the HMAC (the secret string as shown, digest in hex) are ASSUMED, because its page gives the format and not those two details.
 
+### SendGrid
+
+`outbound.sendgrid.SendGrid.send` is a library call, with a plain text body or a dynamic template. It looks the address up in our suppression file, then in SendGrid's global unsubscribes and bounces, and copies a hit on SendGrid's side into our file. `POST /v3/mail/send` is repeated only after a 429. After a 5xx or a lost reply the message may already be on its way, so the failure is reported and nothing is sent twice.
+
+```
+python -m outbound --config examples/config.example.json webhook-serve --vendor sendgrid --secret-env SENDGRID_WEBHOOK_PUBLIC_KEY --port 8788 --no-highlevel
+```
+
+The variable holds the verification key from SendGrid's Mail Settings, which is a public key and needs the `cryptography` package. The signature is ECDSA with SHA-256 over the timestamp header followed by the raw bytes. A hard bounce, a spam report and either kind of unsubscribe go to the suppression file, a block does not. No time window is applied, since adding an address twice changes nothing. It is built and tested against stand-in servers written from the vendor documentation, and no SendGrid account was used.
+
 ## Where each call comes from
 
-Every vendor page below was read on 2026-12-13 (Hunter on 2026-12-15, Smartlead and Acquisity on 2026-12-19) with `Operations/tools/webread/webread.cjs` in a real browser. The fixtures that came from them are tagged `doc` (copied or derived from the page) or `ASSUMED` (the page does not say) in `outbound/contracts/<vendor>/SOURCE.md`. No fixture is `observed`: none came from a real account.
+Every vendor page below was read on 2026-12-13 (Hunter on 2026-12-15, Smartlead and Acquisity on 2026-12-19, SendGrid on 2026-12-29) with `Operations/tools/webread/webread.cjs` in a real browser. The fixtures that came from them are tagged `doc` (copied or derived from the page) or `ASSUMED` (the page does not say) in `outbound/contracts/<vendor>/SOURCE.md`. No fixture is `observed`: none came from a real account.
 
 | Call | Page |
 |---|---|
@@ -259,6 +270,7 @@ Every vendor page below was read on 2026-12-13 (Hunter on 2026-12-15, Smartlead 
 | Smartlead free trial sign-up, stopped at a human check | https://app.smartlead.ai/sign-up/ |
 | Acquisity API: authentication, rate limits, scopes, errors, webhooks, read 2026-12-19 | https://developer.acquisity.ai , https://developer.acquisity.ai/authentication , https://developer.acquisity.ai/rate-limits , https://developer.acquisity.ai/scopes , https://developer.acquisity.ai/guides/errors , https://developer.acquisity.ai/guides/webhooks |
 | Acquisity operations, campaigns, leads, metrics and the agent page, read 2026-12-19 | https://api.acquisity.ai/openapi.json , https://www.acquisity.ai/developers.md |
+| SendGrid mail send, global suppression, bounce, events, webhook signing and the library that verifies it, read 2026-12-29 | https://www.twilio.com/docs/sendgrid/api-reference/mail-send/mail-send , https://www.twilio.com/docs/sendgrid/api-reference/suppressions-global-suppressions/retrieve-a-global-suppression , https://www.twilio.com/docs/sendgrid/api-reference/bounces-api/retrieve-a-bounce , https://www.twilio.com/docs/sendgrid/for-developers/tracking-events/event , https://www.twilio.com/docs/sendgrid/for-developers/tracking-events/getting-started-event-webhook-security-features , https://github.com/sendgrid/sendgrid-python/blob/main/sendgrid/helpers/eventwebhook/__init__.py |
 | HighLevel upsert contact | https://marketplace.gohighlevel.com/docs/ghl/contacts/upsert-contact |
 | HighLevel create opportunity | https://marketplace.gohighlevel.com/docs/ghl/opportunities/create-opportunity |
 

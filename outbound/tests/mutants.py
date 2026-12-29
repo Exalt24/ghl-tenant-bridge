@@ -22,6 +22,19 @@ JOBS = int(os.environ.get("MUTANT_JOBS", "4"))
 
 # (name, file under outbound/outbound/, anchor found exactly once, replacement)
 MUTANTS = [
+    # SendGrid: the two suppression lists, the send that is never repeated, the signature and what opts an address out
+    ("sendgrid sends to our own suppressed address", "sendgrid.py", "if suppression.matches(address):", "if False:"),
+    ("sendgrid does not ask SendGrid's lists", "sendgrid.py", "if refused:", "if False:"),
+    ("sendgrid ignores a global unsubscribe", "sendgrid.py", 'if unsubscribed.get("recipient_email"):', "if False:"),
+    ("sendgrid ignores a recorded bounce", "sendgrid.py", 'return "bounced" if bounces else None', "return None"),
+    ("sendgrid's refusal is not copied to our list", "sendgrid.py", "suppression.add(address)\n", "pass\n"),
+    ("sendgrid repeats a send after a server error", "sendgrid.py", "if res.status >= 500:", "if res.status >= 500 and attempt + 1 < self.max_tries:\n                continue\n            if res.status >= 500:"),
+    ("sendgrid gives up at the first rate limit", "sendgrid.py", "if attempt + 1 < self.max_tries:\n                    self._wait", "if False:\n                    self._wait"),
+    ("sendgrid signature is not checked", "webhooks.py", "if not sendgrid.signature_is_valid(public_key, sig, ts, raw):", "if False:"),
+    ("sendgrid signature leaves out the timestamp", "sendgrid.py", 'timestamp.encode("utf-8") + raw, ec.ECDSA', "raw, ec.ECDSA"),
+    ("a soft bounce is suppressed", "sendgrid.py", 'kind == "bounce" and event.get("type") != "blocked"', 'kind == "bounce"'),
+    ("a spam report is ignored", "sendgrid.py", 'OPT_OUT_EVENTS = {"spamreport", ', 'OPT_OUT_EVENTS = {'),
+    ("a sendgrid body that is not a list is accepted", "webhooks.py", "if not isinstance(events, list) or not all(isinstance(e, dict) for e in events):", "if False:"),
     # list hygiene: one mutant per reason, then the dedupe key and the suppression match
     ("role accounts are kept", "hygiene.py", "elif cfg.drop_roles and emails.is_role(address, cfg.role_accounts):", "elif False:"),
     ("disposable domains are kept", "hygiene.py", "elif emails.is_disposable(address, cfg.disposable_domains):", "elif False:"),
