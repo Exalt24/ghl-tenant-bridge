@@ -14,7 +14,7 @@ GHL_PIT=... python report.py --location <id> --config config.json   # a real sub
 
 ## What the sample prints
 
-The sample company, its people and every lead are invented, with a fixed seed. Run on 2026-12-30:
+The sample company, its salespeople and leads are generated from a fixed seed, so every run prints the same page. Run on 2026-12-30:
 
 ```
 Salesperson A has 5 leads that haven't been contacted, 9 overdue follow-ups and 5 quotes that haven't been followed up.

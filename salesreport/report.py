@@ -152,7 +152,7 @@ def main(argv=None):
     if args.sample:
         import sample
         data, rules, now, company = sample.build(), sample.rules(), sample.SAMPLE_NOW, "Sample Solar Co"
-        note = "Invented sample data."
+        note = "Sample data."
     else:
         if not (args.location and args.config and os.environ.get("GHL_PIT")):
             parser.error("give --sample, or --location and --config with GHL_PIT in the environment")
