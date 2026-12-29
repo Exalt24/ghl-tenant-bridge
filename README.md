@@ -48,7 +48,7 @@ The run needed one fix first. A page reloaded with no signal could not look up t
 GHL_PIT=... node --env-file=.env.local scripts/ghl-sync.mjs --location <id>   # --page-size, --max-pages, --only
 ```
 
-Run on 2026-12-24 against a HighLevel developer sandbox, into the local Supabase stack:
+Run on 2026-12-24 against a HighLevel developer account, into the local Supabase stack:
 
 | Run | Read back from Postgres |
 |---|---|
