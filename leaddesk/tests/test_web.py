@@ -47,7 +47,8 @@ def test_a_file_goes_in_a_prospect_becomes_a_lead_and_is_worked(url, conn):
     assert "Lead made, 1 recording(s) linked" in page.text and "r-1" in page.text
     lead = conn.execute("select id from leads").fetchone()[0]
     ana = conn.execute("select id from agents where name='Ana'").fetchone()[0]
-    assert "Stage moved" in client.post(f"/leads/{lead}/stage", data={"stage": "contacted"}, auth=AUTH).text
+    moved = client.post(f"/leads/{lead}/stage", data={"stage": "contacted"}, auth=AUTH).text
+    assert "Stage moved" in moved and '<option>qualified</option><option>lost</option>' in moved
     assert "can not go to won" in client.post(f"/leads/{lead}/stage", data={"stage": "won"}, auth=AUTH,
                                              headers={"Referer": f"http://testserver/leads/{lead}"}).text
     client.post(f"/leads/{lead}/assign", data={"agent_id": ana}, auth=AUTH)

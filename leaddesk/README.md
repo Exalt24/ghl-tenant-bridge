@@ -25,6 +25,8 @@ python -m leaddesk init | import file.csv | import-highlevel | due
 
 The screen shows the count in each stage, the callbacks due, the newest people and a search box, takes a CSV upload, adds agents, turns a prospect into a lead, and on a lead's page moves the stage, assigns it, keeps notes, sets a callback and lists its recordings. A dialer hands a call over with `POST /api/recordings` (`caller_phone`, `recording_ref`, `started_at`, `duration_s`) and `GET /api/due` lists the callbacks due. Every page and call needs HTTP Basic with the password, a form posted from another site is refused by its Origin header, and `/healthz` is the only open address.
 
+A copy runs on Render's free plan against Neon Postgres, behind its password. On 2026-12-31 it was driven there end to end: a contact read from a HighLevel sandbox sub-account and a sample CSV came in, the repeat of each created nothing, a recording posted before its caller was a lead was linked on conversion, and the stage, owner, note and callback were set from the screen's forms.
+
 `HIGHLEVEL_TOKEN` (a private integration token with `contacts.readonly`) and `HIGHLEVEL_LOCATION_ID` turn on the HighLevel import, on the screen and as `import-highlevel`. It reads only, follows the API's cursor, and goes through the same duplicate rules as a file, so running it again creates nothing new.
 
 ## Run the tests

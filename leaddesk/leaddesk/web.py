@@ -27,7 +27,8 @@ MAX_UPLOAD = 2_000_000
 CSS = """body{font:15px system-ui,sans-serif;max-width:860px;margin:0 auto;padding:12px;color:#1a1a1a}
 table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:5px 6px;text-align:left;vertical-align:top}
 form.inline{display:inline}input,select,button{font:inherit;padding:5px;max-width:100%}.msg{background:#eef6ee;padding:8px}
-.err{background:#fdecec;padding:8px}nav a{margin-right:12px}.scroll{overflow-x:auto}"""
+.err{background:#fdecec;padding:8px}nav a{margin-right:12px}
+@media(max-width:600px){table,tbody,tr,td{display:block}th{display:none}tr{border-bottom:1px solid #ddd;padding:6px 0}td{border:0;padding:1px 0}}"""
 
 
 class Recording(BaseModel):
@@ -69,7 +70,7 @@ def _people(rows: list[dict]) -> str:
             action = (f'<form class="inline" method="post" action="/prospects/{r["id"]}/convert">'
                       f'<button>Make a lead</button></form>')
         out.append(f'<tr><td>{who}</td><td>{e(r["company"])}</td><td>{e(r["phone"])}<br>{e(r["email"])}</td><td>{action}</td></tr>')
-    return '<div class="scroll"><table><tr><th>Name</th><th>Company</th><th>Reach</th><th>Stage</th></tr>' + "".join(out) + "</table></div>"
+    return "<table><tr><th>Name</th><th>Company</th><th>Reach</th><th>Stage</th></tr>" + "".join(out) + "</table>"
 
 
 def create_app(env: Mapping[str, str] | None = None, *, fetch: Callable[[str, str], dict] | None = None) -> FastAPI:
@@ -194,7 +195,7 @@ def create_app(env: Mapping[str, str] | None = None, *, fetch: Callable[[str, st
             lead = desk.lead_detail(conn, lead_id)
             team = desk.agents(conn)
         options = "".join(f'<option value="{a["id"]}">{e(a["name"])}</option>' for a in team)
-        steps = sorted(desk.NEXT_STAGES[lead["stage"]])
+        steps = sorted(desk.NEXT_STAGES[lead["stage"]], key=desk.STAGES.index)  # forward first, never "lost" by default
         base = f"/leads/{lead_id}"
         body = (f'<p>{e(lead["company"])}<br>{e(lead["phone"])} {e(lead["email"])}<br>Stage <b>{e(lead["stage"])}</b>, '
                 f'owner {e(lead["owner"] or "nobody")}, from {e(lead["source"])}</p>')
