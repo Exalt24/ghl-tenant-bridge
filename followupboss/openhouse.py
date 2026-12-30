@@ -98,14 +98,23 @@ def write_codes(listings, base_url, folder):
     return written
 
 
-PAGE = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sign in</title><h1>%s</h1>
+HEAD = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in</title><style>
+body{font:17px/1.45 system-ui,sans-serif;max-width:26rem;margin:0 auto;padding:1.25rem;color:#1c2430;background:#fff}
+h1{font-size:1.4rem;margin:.2rem 0 1rem}label{display:block;margin:.7rem 0}
+input[name]:not([type=checkbox]){display:block;box-sizing:border-box;width:100%;padding:.6rem;font:inherit;border:1px solid #8a94a3;border-radius:6px}
+.tick{display:flex;gap:.6rem;align-items:flex-start}.tick input{width:1.3rem;height:1.3rem;flex:none}
+button{width:100%;padding:.75rem;font:inherit;font-weight:600;color:#fff;background:#14532d;border:0;border-radius:6px;margin-top:.6rem}
+</style>
+"""
+
+PAGE = """<h1>%s</h1>
 <form method="post">
 <p><label>First name <input name="first_name" required></label></p>
 <p><label>Last name <input name="last_name"></label></p>
 <p><label>Email <input name="email" type="email" required></label></p>
 <p><label>Phone <input name="phone" type="tel"></label></p>
-<p><label><input name="consent" type="checkbox" value="yes"> Send me follow ups by email and text</label></p>
+<p><label class="tick"><input name="consent" type="checkbox" value="yes"> Send me follow ups by email and text</label></p>
 <button>Sign in</button></form>"""
 
 
@@ -119,7 +128,7 @@ def make_server(client, listings, port=0):
             return by_id.get(wanted) if parts.path == "/signin" else None
 
         def reply(self, status, text):
-            body = text.encode()
+            body = (HEAD + text).encode()
             self.send_response(status)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
