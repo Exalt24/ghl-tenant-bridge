@@ -83,7 +83,7 @@ async function report(api, env, now) {
   const got = Object.fromEntries(counts.map((row) => [row.name, row.n]));
   const waiting = (await db.prepare("SELECT COUNT(*) AS n FROM queue").first()).n;
   const { body } = await api.call("GET", "/people", { tags: NOT_STARTED, limit: 1, fields: "id" });
-  await addTask(api, env, `Open house kit, week to ${day(now)}: ${got.signins || 0} sign-ins, ${got.unsubscribes || 0} unsubscribes, ${got.paused || 0} plans paused, ${got.recorded || 0} consent records, ${waiting} waiting to be saved, ${body._metadata.total} with no plan started.`, now);
+  await addTask(api, env, `Open house kit, week to ${day(now)}: ${got.failed ? `FAILED STEPS: ${got.failed} (see the Worker log), ` : ""}${got.signins || 0} sign-ins, ${got.unsubscribes || 0} unsubscribes, ${got.paused || 0} plans paused, ${got.recorded || 0} consent records, ${waiting} waiting to be saved, ${body._metadata.total} with no plan started.`, now);
   await db.batch([
     ...counts.map((row) => db.prepare("UPDATE counts SET n = n - ?2 WHERE name = ?1").bind(row.name, row.n)),
     db.prepare("DELETE FROM counts WHERE name LIKE 'cap:%' AND name < ?1").bind(`cap:${day(now)}`),
@@ -187,19 +187,32 @@ async function refusal(api, env, person, now) {
 async function moveOn(api, env, rows, people, plans) {
   const idOf = (seq) => plans.get(seq.plan) ?? (env.STAND_IN === "1" ? plans.get(seq.stand_in) : undefined);
   const db = await store(env);
+  // Client plans this run had no room for. The sweep leaves them alone until they have been looked at.
+  const waiting = new Set();
   for (const seq of plan.sequences.filter((each) => each.starts.by === "automation")) {
     for (const row of rows.filter((each) => each.actionPlanId === idOf(seq))) {
       const person = people.get(row.personId);
       if (!person || person.stage !== seq.starts.stage) continue;
       const started = String(row.created).slice(0, 10);
       try {
-        // A lead who becomes a client while their inquiry still counts now has the business basis, from that day.
+        if (await db.prepare("SELECT id FROM done WHERE id = ?1").bind(row.id).first()) continue;
+        if (!room(api, 6)) {
+          waiting.add(row.id);
+          continue;
+        }
+        // Deals take months. A lead who becomes a client within the two years a purchase counts for has done business,
+        // from that day. An older inquiry is more likely an old contact being tidied up, so it gets nothing new.
         if (basisOf(person) === "implied inquiry" && person.customConsentDate
-            && consentEnds("implied inquiry", person.customConsentDate) >= new Date(started).getTime()
-            && lasts(person, "implied business", started) && room(api)) {
+            && consentEnds("implied business", person.customConsentDate) >= new Date(started).getTime()
+            && lasts(person, "implied business", started)) {
           await record(api, env, person, "implied business", started);
         }
-        if (!room(api, 4) || await db.prepare("SELECT id FROM done WHERE id = ?1").bind(row.id).first()) continue;
+        // They are this agent's client now, so an open house answer about another agent no longer counts.
+        if (tagged(person, HAS_AGENT)) {
+          const tags = person.tags.filter((tag) => tag !== HAS_AGENT);
+          await api.call("PUT", `/people/${person.id}`, null, { tags });
+          person.tags = tags;
+        }
         const older = new Set(plan.sequences.filter((each) => each !== seq).map(idOf).filter(Boolean));
         await pausePlans(api, person.id, (other) => !older.has(other.actionPlanId) || other.id > row.id);
         await db.prepare("INSERT INTO done (id) VALUES (?1)").bind(row.id).run();
@@ -208,6 +221,7 @@ async function moveOn(api, env, rows, people, plans) {
       }
     }
   }
+  return waiting;
 }
 
 // The newest page every run, and one further page of the rest, so the whole account is gone round in turn.
@@ -228,12 +242,12 @@ async function sweep(api, env, now) {
   const rows = [...new Map([...first.actionPlansPeople, ...(further?.actionPlansPeople || [])]
     .map((row) => [row.id, row])).values()];
   const people = await peopleById(api, [...new Set(rows.map((row) => row.personId))]);
-  await moveOn(api, env, rows, people, plans);
+  const waiting = await moveOn(api, env, rows, people, plans);
 
   let paused = 0;
   const why = new Map();
-  let finished = true;
-  for (const row of rows.filter((each) => each.status === "Running")) {
+  let finished = !waiting.size;
+  for (const row of rows.filter((each) => each.status === "Running" && !waiting.has(each.id))) {
     const person = people.get(row.personId);
     if (!person) continue;
     if (!room(api, 3)) {
@@ -269,6 +283,8 @@ export async function run(env, now = new Date()) {
     } catch (error) {
       done[name] = `failed: ${error.message}`;
       console.error(`${name} failed: ${error.message}`);
+      // The weekly task says so, or a broken step would read as a quiet week.
+      await bump(env, "failed").catch((also) => console.error(`failure not counted: ${also.message}`));
     }
   }
   done.requests = api.used;

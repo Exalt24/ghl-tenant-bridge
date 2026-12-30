@@ -42,7 +42,7 @@ Cloudflare's free plan allows five scheduled triggers per account. On an account
 
 - A follow up starts only for a ticked box, on a box for email and text and a separate one for voicemail. The wording version, time and choices are written on the person's timeline. A visitor who already has an agent is not followed up.
 - Only a tick on the text box gives the lead source that carries the automatic first text.
-- Implied consent has an end. `check` refuses a sequence that still sends after 6 months from an inquiry or 2 years from a purchase, and the job records the basis from each inquiry and pauses plans once it has run out. A yes or a no on file is never written over.
+- Implied consent has an end. `check` refuses a sequence that still sends after 6 months from an inquiry or 2 years from a purchase, and the job records the basis from each inquiry and pauses plans once it has run out. A yes or a no on file is never written over. A lead who becomes a past or listing client within two years of their inquiry counts as business done from that day, and an earlier "I already have an agent" answer is dropped then. A step of the job that fails is counted in the weekly task.
 - Every email template carries the sender's business, brokerage, mailing address, contact details and an unsubscribe link. A text template carries the agent's first name, business, brokerage and the link, with no mailing address.
 - The business, brokerage and phone come from `sender` in the boxes, footers and voicemail script. Once `DEMO` is off, `check`, which every deploy runs, refuses the sample values.
 - Unsubscribing tags the person, records consent as withdrawn and pauses their running plans. The job pauses them again if a rule in the account enrols them again, within five minutes.
@@ -71,7 +71,7 @@ Two things the real account showed that the API reference does not spell out: th
 
 ```bash
 pip install segno==1.6.6 opencv-python-headless
-python -m unittest test_openhouse test_fubkit test_fubworker test_job  # 98 tests against a stand-in server, needs Node 22, no key
+python -m unittest test_openhouse test_fubkit test_fubworker test_job test_jobclients test_corpus  # 98 tests against a stand-in server, needs Node 22, no key
 python mutants.py                                        # 91 guards broken on purpose, all caught (2026-12-31)
 ```
 

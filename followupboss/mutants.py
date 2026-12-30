@@ -10,11 +10,11 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = pathlib.Path(__file__).parent
-FILES = ("openhouse.py", "test_openhouse.py", "fubkit.py", "test_fubkit.py", "test_fubworker.py", "test_job.py", "worker.mjs", "lib.mjs",
+FILES = ("openhouse.py", "test_openhouse.py", "fubkit.py", "test_fubkit.py", "test_fubworker.py", "test_job.py", "test_jobclients.py", "worker.mjs", "lib.mjs",
          "job.mjs", "plan.json", "wrangler.toml", "BUILD_SHEET.md", "qr")
 # The tests that can see a file's guards, the quicker ones first.
-TESTS = {"openhouse.py": ("test_openhouse",), "fubkit.py": ("test_fubkit", "test_fubworker"), "job.mjs": ("test_job",),
-         "lib.mjs": ("test_fubworker", "test_fubkit", "test_job"), "worker.mjs": ("test_fubworker", "test_fubkit", "test_job")}
+TESTS = {"openhouse.py": ("test_openhouse",), "fubkit.py": ("test_fubkit", "test_fubworker"), "job.mjs": ("test_jobclients", "test_job"),
+         "lib.mjs": ("test_fubworker", "test_fubkit", "test_job", "test_jobclients"), "worker.mjs": ("test_fubworker", "test_fubkit", "test_job", "test_jobclients")}
 MUTANTS = {
     "openhouse.py": {
         "consent is not checked": ('if visit.get("consent") != "yes":', "if False:"),
@@ -126,7 +126,13 @@ MUTANTS = {
             "return consentEnds(basis, date) > consentEnds(current, person.customConsentDate);", "return true;"),
         "a new client keeps the six month basis": ('await record(api, env, person, "implied business", started);', ""),
         "a lapsed lead gets a new basis": (
-            '&& consentEnds("implied inquiry", person.customConsentDate) >= new Date(started).getTime()', ""),
+            '&& consentEnds("implied business", person.customConsentDate) >= new Date(started).getTime()', ""),
+        "a long deal gets no business basis": (
+            'consentEnds("implied business", person.customConsentDate) >=',
+            'consentEnds("implied inquiry", person.customConsentDate) >='),
+        "an old agent answer pauses the client plan": ("if (tagged(person, HAS_AGENT)) {", "if (false) {"),
+        "a client still waiting is swept": (' && !waiting.has(each.id)', ""),
+        "a failed step is not counted": ('await bump(env, "failed")', 'await Promise.resolve()'),
         "older lead plans run on": (
             "await pausePlans(api, person.id, (other) => !older.has(other.actionPlanId) || other.id > row.id);", ""),
         "the owner's other plans are paused": ("!older.has(other.actionPlanId) || other.id", "other.id"),

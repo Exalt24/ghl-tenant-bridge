@@ -134,41 +134,6 @@ class PauseTests(Job):
         self.assertEqual((self.statuses(stuck)[BUYER], self.statuses(fine)[BUYER]), ("Running", "Paused"))
 
 
-class MoveOnTests(Job):
-    def test_becoming_a_client_pauses_the_lead_plans_that_were_running(self):
-        for stage, plan in (("Past Client", PAST), ("Active Listing", LISTING)):
-            person = self.state.add_person(stage=stage, customConsentBasis="express: email, text")
-            self.state.enrol(person, BUYER)
-            self.state.enrol(person, OTHER)
-            self.state.enrol(person, plan)
-            self.state.enrol(person, OPEN_HOUSE)
-            self.run_job()
-            self.assertEqual(self.statuses(person),
-                             {BUYER: "Paused", OTHER: "Running", plan: "Running", OPEN_HOUSE: "Running"}, stage)
-
-    def test_a_plan_the_owner_restarts_is_not_paused_again(self):
-        person = self.state.add_person(stage="Past Client", customConsentBasis="express: email, text")
-        lead = self.state.enrol(person, BUYER)
-        self.state.enrol(person, PAST)
-        self.run_job()
-        lead["status"] = "Running"
-        self.run_job()
-        self.assertEqual(lead["status"], "Running")
-
-    def test_a_live_lead_who_becomes_a_client_gets_the_two_year_basis(self):
-        live = self.state.add_person(stage="Past Client", customConsentBasis="implied inquiry",
-                                     customConsentDate=ago(100))
-        lapsed = self.state.add_person(stage="Past Client", customConsentBasis="implied inquiry",
-                                       customConsentDate=ago(400))
-        for person in (live, lapsed):
-            self.state.enrol(person, PAST, date=ago(0))
-        self.run_job()
-        self.assertEqual((live["customConsentBasis"], live["customConsentDate"]), ("implied business", ago(0)))
-        self.assertEqual(self.statuses(live)[PAST], "Running")
-        self.assertEqual(lapsed["customConsentBasis"], "implied inquiry")
-        self.assertEqual(self.statuses(lapsed)[PAST], "Paused")
-
-
 class InquiryTests(Job):
     def test_an_inquiry_records_the_basis_and_date_for_old_and_new_contacts(self):
         old = self.state.add_person()
@@ -291,6 +256,14 @@ class QueueTests(Job):
 class ReportTests(Job):
     def reports(self):
         return [t["name"] for t in self.state.tasks if t["name"].startswith("Open house kit, week to")]
+
+    def test_a_step_that_failed_is_said_in_the_weekly_task(self):
+        self.run_job()
+        self.state.fail = [("GET", "actionPlans", 500)]
+        self.run_job(later=1)
+        self.state.fail = []
+        self.run_job(later=7)
+        self.assertIn("FAILED STEPS: 1 (see the Worker log), 0 sign-ins", self.reports()[-1])
 
     def test_a_weekly_task_carries_the_counts(self):
         self.run_job()
