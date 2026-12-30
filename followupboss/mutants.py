@@ -10,11 +10,11 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = pathlib.Path(__file__).parent
-FILES = ("openhouse.py", "test_openhouse.py", "fubkit.py", "test_fubkit.py", "test_job.py", "worker.mjs", "lib.mjs",
+FILES = ("openhouse.py", "test_openhouse.py", "fubkit.py", "test_fubkit.py", "test_fubworker.py", "test_job.py", "worker.mjs", "lib.mjs",
          "job.mjs", "plan.json", "wrangler.toml", "BUILD_SHEET.md", "qr")
 # The tests that can see a file's guards, the quicker ones first.
-TESTS = {"openhouse.py": ("test_openhouse",), "fubkit.py": ("test_fubkit",), "job.mjs": ("test_job",),
-         "lib.mjs": ("test_fubkit", "test_job"), "worker.mjs": ("test_fubkit", "test_job")}
+TESTS = {"openhouse.py": ("test_openhouse",), "fubkit.py": ("test_fubkit", "test_fubworker"), "job.mjs": ("test_job",),
+         "lib.mjs": ("test_fubworker", "test_fubkit", "test_job"), "worker.mjs": ("test_fubworker", "test_fubkit", "test_job")}
 MUTANTS = {
     "openhouse.py": {
         "consent is not checked": ('if visit.get("consent") != "yes":', "if False:"),

@@ -71,7 +71,7 @@ Two things the real account showed that the API reference does not spell out: th
 
 ```bash
 pip install segno==1.6.6 opencv-python-headless
-python -m unittest test_openhouse test_fubkit test_job  # 98 tests against a stand-in server, needs Node 22, no key
+python -m unittest test_openhouse test_fubkit test_fubworker test_job  # 98 tests against a stand-in server, needs Node 22, no key
 python mutants.py                                        # 91 guards broken on purpose, all caught (2026-12-31)
 ```
 
