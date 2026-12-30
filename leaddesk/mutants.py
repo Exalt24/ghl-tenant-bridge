@@ -65,6 +65,15 @@ MUTANTS = [
     ("schema.sql", 'before update or delete on lead_events', 'before delete on lead_events', "database: events can be rewritten"),
     ("schema.sql", "check (stage in ('new', 'contacted', 'qualified', 'proposal', 'won', 'lost'))", "check (stage <> '')", "database: any stage text accepted"),
     ("schema.sql", 'body text not null check (length(btrim(body)) > 0),', 'body text not null,', "database: blank note accepted"),
+    # web.py, highlevel.py
+    ("leaddesk/web.py", 'if not hmac.compare_digest(given.encode(), password.encode()):', 'if False:', "web: any password accepted"),
+    ("leaddesk/web.py", 'if request.method == "POST" and origin and', 'if False and', "web: a form from another site accepted"),
+    ("leaddesk/web.py", 'if not password:', 'if False:', "web: served with no password"),
+    ("leaddesk/web.py", 'if len(data) > MAX_UPLOAD:', 'if False:', "web: any size of upload accepted"),
+    ("leaddesk/web.py", 'return html.escape("" if value is None else str(value), quote=True)', 'return "" if value is None else str(value)', "web: nothing escaped"),
+    ("leaddesk/web.py", 'linked = desk.rematch_recordings(conn)', 'linked = 0', "web: early recordings not linked on conversion"),
+    ("leaddesk/desk.py", 'raise DeskError(f"there is already an agent called {name}")', 'return 0', "agents: a repeated name passes silently"),
+    ("leaddesk/highlevel.py", 'query.update(startAfterId=meta["startAfterId"], startAfter=meta.get("startAfter"))', 'pass', "highlevel: the cursor is not followed"),
 ]
 
 

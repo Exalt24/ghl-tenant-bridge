@@ -1,0 +1,18 @@
+caught   database: a negative duration accepted
+caught   database: a linked recording can be moved to another lead
+caught   database: a number or email can be claimed twice
+caught   database: an identity can belong to a prospect and a lead
+caught   database: two open callbacks per lead
+caught   database: notes can be deleted
+caught   database: events can be rewritten
+caught   database: any stage text accepted
+caught   database: blank note accepted
+caught   web: any password accepted
+caught   web: a form from another site accepted
+caught   web: served with no password
+caught   web: any size of upload accepted
+caught   web: nothing escaped
+caught   web: early recordings not linked on conversion
+caught   agents: a repeated name passes silently
+caught   highlevel: the cursor is not followed
+50 of 50 breakages caught

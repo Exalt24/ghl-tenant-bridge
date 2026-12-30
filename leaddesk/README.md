@@ -2,7 +2,7 @@
 
 A small lead desk on PostgreSQL, the lead management core of a CRM: import a CSV of prospects without creating duplicates, find a person by the end of a phone number, turn a prospect into a lead, move it through pipeline stages, assign it to an agent, keep notes, schedule a callback and link each call recording to the lead it belongs to. Python and psycopg 3, with every rule that matters also held by the database.
 
-It sits beside the HighLevel pieces in this repo and does not call HighLevel. It was built against a local Postgres 17 only; there are no real leads or users in it.
+It has its own screen and a small API, and it can pull in the contacts of a HighLevel sub-account. It was built and tested on Postgres 17 with sample rows, and runs on Neon's Postgres with contacts read from a HighLevel sandbox sub-account.
 
 ## What it does
 
@@ -14,14 +14,27 @@ It sits beside the HighLevel pieces in this repo and does not call HighLevel. It
 - **Call recordings.** `attach_recording` stores a recording by reference with the caller's number, the call time and its length, and links it to the lead that owns that number in any spelling. The same reference and call twice returns the first row; the same reference for another call is refused. A recording whose caller is not a lead yet (unknown, or still a prospect) stays unlinked, and `rematch_recordings` links it once the caller has been converted. `recordings_for` lists a lead's recordings, earliest first, and a trigger stops a linked recording's call or lead from being changed. Only the reference is stored, never the audio.
 - **Rules in the database.** One row per phone number or email in the whole desk (a primary key), an identity belongs to a prospect or a lead and never both, notes and events refuse update and delete through a trigger, the stage list and a non blank note are check constraints, and the one open callback per lead is a partial unique index. A test inserts past the Python code to prove each.
 
-## Run it
+## The screen, the API and the commands
+
+```bash
+export DATABASE_URL=postgresql://...      # the schema is made on first start
+export LEADDESK_PASSWORD=...              # required: the desk is not served without one
+python -m leaddesk serve --port 8000      # open http://127.0.0.1:8000, any user name, that password
+python -m leaddesk init | import file.csv | import-highlevel | due
+```
+
+The screen shows the count in each stage, the callbacks due, the newest people and a search box, takes a CSV upload, adds agents, turns a prospect into a lead, and on a lead's page moves the stage, assigns it, keeps notes, sets a callback and lists its recordings. A dialer hands a call over with `POST /api/recordings` (`caller_phone`, `recording_ref`, `started_at`, `duration_s`) and `GET /api/due` lists the callbacks due. Every page and call needs HTTP Basic with the password, a form posted from another site is refused by its Origin header, and `/healthz` is the only open address.
+
+`HIGHLEVEL_TOKEN` (a private integration token with `contacts.readonly`) and `HIGHLEVEL_LOCATION_ID` turn on the HighLevel import, on the screen and as `import-highlevel`. It reads only, follows the API's cursor, and goes through the same duplicate rules as a file, so running it again creates nothing new.
+
+## Run the tests
 
 ```bash
 cd leaddesk
 pip install -r requirements.txt
 docker run -d --name leaddesk-pg -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=leaddesk -p 55432:5432 postgres:17
 export DATABASE_URL_TEST=postgresql://postgres:pw@127.0.0.1:55432/leaddesk
-python -m pytest -q          # 110 tests
+python -m pytest -q          # 119 tests
 python mutants.py            # breaks one guard at a time in a copy, the suite must go red
 ```
 
@@ -40,17 +53,18 @@ print(import_csv(conn, text, "december-farm-list"))
 
 ## What was measured
 
-| Check | Result on 2026-12-18 |
+| Check | Result |
 |---|---|
-| Test suite on PostgreSQL 17.12, Python 3.13, psycopg 3.3.6 | 109 passed in 11.64 s ([record](../docs/test-runs/2026-12-18-leaddesk-pytest.txt)) |
+| Test suite on PostgreSQL 17.12, Python 3.13, psycopg 3.3.11 (2026-12-31) | 119 passed in 21.16 s ([record](../docs/test-runs/2026-12-31-leaddesk-pytest.txt)) |
 | Random imports against a first claim wins model | 40 seeded runs of 60 rows each, every one matched |
 | Eight sessions converting one prospect at once | one lead, one of the eight calls reports it created it, no error |
 | Six recordings arriving while their caller is being converted | no error; after ematch_recordings all six are linked to the one lead |
-| Breakages | 42 of 42 caught, across the phone and email normaliser, the import, search, conversion, the stage graph, notes, callbacks, call recordings and the schema ([record](../docs/test-runs/2026-12-18-leaddesk-mutants.txt)) |
+| Breakages (2026-12-31) | 50 of 50 caught, across the phone and email normaliser, the import, search, conversion, the stage graph, notes, callbacks, call recordings, the schema, the screen and the HighLevel import ([record](../docs/test-runs/2026-12-31-leaddesk-mutants.txt)) |
 
 ## Limits
 
-- Not connected to HighLevel, a dialer or any phone system; recordings arrive as references handed to `attach_recording`. No dialer platform integration is built.
-- No web screen; it is a library and a schema, driven by the tests.
+- No dialer platform integration is built; recordings arrive as references handed to `attach_recording` or `POST /api/recordings`.
+- HighLevel is read only here: nothing done on the desk is written back to it.
+- One shared password, not a sign-in per agent: a note's author is chosen from the list.
 - Phone normalising covers Philippine and US numbers only; another region is refused, not guessed.
 - Callbacks are listed when due, not sent: nothing pages an agent.

@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import pathlib
 import re
 from datetime import datetime
 
@@ -304,3 +305,54 @@ def pipeline_counts(conn) -> dict[str, int]:
     for stage, n in conn.execute("select stage, count(*) from leads group by stage").fetchall():
         counts[stage] = n
     return counts
+
+
+def init_schema(url: str) -> bool:
+    """Create the schema when it is not there yet. Returns True when this call made it."""
+    schema = (pathlib.Path(__file__).parent.parent / "schema.sql").read_text(encoding="utf-8")
+    with psycopg.connect(url, autocommit=True) as admin:
+        with admin.transaction():
+            admin.execute("select pg_advisory_xact_lock(hashtext('leaddesk.schema'))")  # two starting processes make one
+            if admin.execute("select 1 from pg_namespace where nspname='leaddesk'").fetchone():
+                return False
+            admin.execute(schema)
+    return True
+
+
+def add_agent(conn, name: str) -> int:
+    name = (name or "").strip()
+    if not name:
+        raise DeskError("an agent needs a name")
+    row = conn.execute("insert into agents(name) values (%s) on conflict (name) do nothing returning id", (name,)).fetchone()
+    if row is None:
+        raise DeskError(f"there is already an agent called {name}")
+    return row[0]
+
+
+def agents(conn) -> list[dict]:
+    return [{"id": i, "name": n} for i, n in conn.execute("select id, name from agents where active order by name").fetchall()]
+
+
+def recent(conn, limit: int = 15) -> list[dict]:
+    """The newest leads and unconverted prospects, newest first."""
+    rows = conn.execute(
+        "(select 'lead', id, name, company, phone_norm, email_norm, stage, created_at from leads) union all "
+        "(select 'prospect', id, name, company, phone_norm, email_norm, status, created_at from prospects where status='new') "
+        "order by 8 desc, 2 desc limit %s", (limit,)).fetchall()
+    return [dict(zip(("kind", "id", "name", "company", "phone", "email", "state"), r[:7])) for r in rows]
+
+
+def lead_detail(conn, lead_id: int) -> dict:
+    """Everything the lead page shows: the lead, its open callback, notes, recordings and history."""
+    row = conn.execute("select l.id, l.name, l.company, l.phone_norm, l.email_norm, l.stage, l.source, a.name "
+                       "from leads l left join agents a on a.id = l.owner_id where l.id=%s", (lead_id,)).fetchone()
+    if row is None:
+        raise DeskError(f"no lead {lead_id}")
+    lead = dict(zip(("id", "name", "company", "phone", "email", "stage", "source", "owner"), row))
+    lead["callback"] = conn.execute("select id, due_at, reason from callbacks where lead_id=%s and done_at is null",
+                                    (lead_id,)).fetchone()
+    lead["notes"] = conn.execute("select n.created_at, a.name, n.body from lead_notes n join agents a on a.id = n.author_id "
+                                 "where n.lead_id=%s order by n.id", (lead_id,)).fetchall()
+    lead["recordings"] = recordings_for(conn, lead_id)
+    lead["events"] = conn.execute("select at, kind, detail from lead_events where lead_id=%s order by id", (lead_id,)).fetchall()
+    return lead
