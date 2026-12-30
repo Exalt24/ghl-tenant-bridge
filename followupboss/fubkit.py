@@ -107,7 +107,7 @@ def render_email(template, plan):
 
 
 def render_text(template, plan):
-    footer = " %%agent_first_name%%, %s, %s. Opt out: %s" % (
+    footer = " %%agent_first_name%%, %s, %s. Reply STOP to unsubscribe, or: %s" % (
         plan["sender"]["business"], plan["sender"]["brokerage"].rstrip("."), unsubscribe_url(plan))
     return {"name": template["name"], "message": template["message"] + footer}
 

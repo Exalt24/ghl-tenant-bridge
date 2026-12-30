@@ -41,6 +41,7 @@ MUTANTS = {
         "implied consent never ends": ("if window and days and max(days) > window:", "if False:"),
         "voicemail needs no box": ('if do == "voicemail" and seq["consent"] != "express_voicemail":', "if False:"),
         "an unknown merge field passes": ("if field not in MERGE_FIELDS:", "if False:"),
+        "a text carries no stop word": ("Reply STOP to unsubscribe, or: %s", "Opt out: %s"),
         "a long text passes": ("if len(longest) > TEXT_LIMIT:", "if False:"),
         "a dry run creates templates": ("if row is None:\n                if write:", "if row is None:\n                if True:"),
         "an unchanged template is written again": ("if not changed:", "if False:"),

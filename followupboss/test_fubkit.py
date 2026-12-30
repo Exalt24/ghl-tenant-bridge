@@ -358,6 +358,7 @@ class PlanTests(unittest.TestCase):
             message = fubkit.render_text(template, PLAN)["message"]
             self.assertIn("Sample Realty Team, Sample Brokerage", message)
             self.assertIn("/unsubscribe", message)
+            self.assertIn("Reply STOP to unsubscribe", message)
 
     def test_a_sender_without_an_address_is_refused(self):
         self.assertIn("mailing_address", self.problems(lambda p: p["sender"].update(mailing_address=" ")))
