@@ -10,15 +10,16 @@ The API creates the templates, the custom fields and the leads. It has no call t
 2. Register the system, which Follow Up Boss asks of anyone connecting for a customer: https://apps.followupboss.com/system-registration. Put the name it is registered under in `wrangler.toml` as `FUB_SYSTEM`, and set `FUB_SYSTEM` and `FUB_SYSTEM_KEY` in your terminal.
 3. In Follow Up Boss: connect each agent's email inbox, because action plan emails are sent from it; get each agent a Follow Up Boss texting number; and send from an address on your own domain, with SPF, DKIM and DMARC records set at your email provider so the mail is not marked as junk.
 4. Set `FUB_API_KEY` to the account owner's key (Admin > API) and run `python fubkit.py preflight`. It says what is still missing.
-5. Edit `plan.json`: the whole `sender` block, brokerage included, the listings with each one's `video` link, and the privacy retention line.
-6. Use your own domain before any code is printed, because a printed code cannot be changed. With the domain on Cloudflare, add to `wrangler.toml` a `[[routes]]` entry with `pattern = "signin.yourdomain.ca"` and `custom_domain = true`, and set `site_url` in `plan.json` to that address.
+5. Edit `plan.json`: the whole `sender` block, brokerage included, the listings, and the privacy retention line. Every listing needs a `video` link, because the day 14 open house email carries a play link: record one before you go on, even a short phone walkthrough.
+6. Use your own domain before any code is printed, because a printed code cannot be changed. Buy a new one used only for this page (the price is below) and add it to Cloudflare. If you use a domain you already have, moving it to Cloudflare can take your website or email down unless every DNS record is copied first, the mail records included. Then add to `wrangler.toml` a `[[routes]]` entry with `pattern = "signin.yourdomain.ca"` and `custom_domain = true`, set `site_url` in `plan.json` to that address, and run `python fubkit.py sheet`, so this page carries your name, number and address.
 7. Run `python fubkit.py check`, then `python fubkit.py apply --write` with the owner's key, since only the owner can create custom fields. Wording already in the account that differs from the plan is shown and left alone; add `--overwrite` to replace it.
-8. Add a second user with the Admin role, not Owner, only for this kit. An Agent's key sees only that agent's contacts, so it is not enough. Deploy with `npx wrangler deploy`, which also creates the database and the five minute schedule, then `npx wrangler secret put FUB_API_KEY` with the second user's key and `npx wrangler secret put FUB_SYSTEM_KEY`.
-9. Record consent for the people already in the account and for every CSV you import: make a file with the columns `email,basis,date` (basis is `inquiry`, `purchase` or `express`), then `python fubkit.py consent --csv contacts.csv` to read what it would do and add `--write`. Do this before the automations exist, so an old client keeps the old date.
-10. Build the action plans, the automations, the Lead Flow rules and the first text, all below.
-11. Test while `DEMO = "1"`: `python fubkit.py test --write --worker-url https://openhouse-signin.dcruz-666.workers.dev`, then `python fubkit.py retire --write` to move the made-up leads to Trash. Read every line: a plan that is not built yet shows as FAIL.
-12. Set `DEMO = "0"` and `STAND_IN = "0"` in `wrangler.toml` and run `npx wrangler deploy`. The deploy runs `check`, which now refuses any sample name, number, address or link.
-13. Run `python fubkit.py qr` and print the code for the listing. It opens https://openhouse-signin.dcruz-666.workers.dev/signin?listing=...
+8. Before the Worker is deployed, record consent for the people already in the account: make a file with the columns `email,basis,date` (basis is `inquiry`, `purchase` or `express`), then `python fubkit.py consent --csv contacts.csv` to read what it would do and add `--write`. Do it again after every CSV you import. The job goes by what this records.
+9. Make a key for this kit only, signed in as the owner or an Admin: Admin > API > Create API Key. An Agent's key sees only that agent's contacts, so it is not enough. A separate Admin user for the kit also works, but it is another paid user. Deploy with `npx wrangler deploy`, which also creates the database and the five minute schedule, then `npx wrangler secret put FUB_API_KEY` with that key and `npx wrangler secret put FUB_SYSTEM_KEY`. While `DEMO = "1"` the job only retries made-up sign-ins and writes its weekly task, and leaves your contacts and plans alone.
+10. Build the action plans below. Leave the automations, the Lead Flow rules and the first texts for step 13: until then the unsubscribe page takes only made-up addresses, so a real lead could not use the link in a message.
+11. Test while `DEMO = "1"`: `python fubkit.py test --write --worker-url https://openhouse-signin.dcruz-666.workers.dev`, then `python fubkit.py retire --write` to move the made-up leads to Trash. The address in that command has to be your own (your `site_url`), never the sample one, because the test sends sign-ins to it. Read every line: a plan that is not built yet shows as FAIL.
+12. Set `DEMO = "0"` and `STAND_IN = "0"` in `wrangler.toml` and run `npx wrangler deploy`. The deploy runs `check`, which now refuses any sample name, number, address or link. From now on the job works on every contact and every action plan in the account, your own plans too: it records consent from inquiries and pauses the running plans of anyone who unsubscribed, has another agent, or whose implied consent ran out. Someone who is not in your consent file and last inquired more than six months ago gets their plans paused.
+13. Now switch on the automations, the Lead Flow rules and the first texts, all below. Lead Flow may list a source only after it has had a lead (not checked here), so set the first text for **Open house QR** after the test in step 11, which sends leads from that source.
+14. Run `python fubkit.py qr` and print the code for the listing. It opens https://openhouse-signin.dcruz-666.workers.dev/signin?listing=...
 
 ## Action plans
 
@@ -62,7 +63,7 @@ Started by: the sign-in page, only for a visitor who ticked the box for it. Do n
 | 7 | 0 days | 60 | Add tag **Nurture** |
 
 Consent this plan relies on: implied by their inquiry, which lasts 6 months.
-Started by: **Admin > Lead Flow**, pencil icon on your website or portal buyer lead source, choose this action plan and save.
+Started by: **Admin > Lead Flow**, pencil icon on your website or portal buyer lead source, choose this action plan and save. Do this at step 13, not before.
 
 ### Seller Valuation Lead
 
@@ -76,7 +77,7 @@ Started by: **Admin > Lead Flow**, pencil icon on your website or portal buyer l
 | 6 | 16 days | 30 | Add tag **Nurture** |
 
 Consent this plan relies on: implied by their inquiry, which lasts 6 months.
-Started by: **Admin > Lead Flow**, pencil icon on your home value form lead source, choose this action plan and save.
+Started by: **Admin > Lead Flow**, pencil icon on your home value form lead source, choose this action plan and save. Do this at step 13, not before.
 
 ### Past Client Stay In Touch
 
@@ -101,11 +102,12 @@ Started by: an automation (below).
 | 5 | 7 days | 14 | Create task: "Review price and feedback with the seller" |
 
 Consent this plan relies on: implied by the business you did together, which lasts 2 years.
+**Pause this plan on the seller's contact as soon as they accept an offer.** The day 7 email goes out either way.
 Started by: an automation (below).
 
 ## Automations
 
-**Admin > Automations > + Add Automation** (owner or admin only). Automations do not run for new leads, which is why new leads are handled by Lead Flow above.
+**Admin > Automations > + Add Automation** (owner or admin only). Automations do not run for new leads, which is why new leads are handled by Lead Flow above. Switch these on at step 13.
 
 | Name | Trigger | Condition | Action |
 |---|---|---|---|
@@ -116,7 +118,7 @@ Never use an Auto Outreach choice that applies a plan to all leads: it would sta
 
 ## First text to a new lead
 
-Follow Up Boss has no drip texting of its own. It does send one automatic first text: **Admin > Lead Flow**, pencil icon on the source, **+ Add Initial Text Message** on the rule, pick the template, set the delay and the sending number, then save. Every later text in the plans above is a task, so a person sends it.
+Follow Up Boss has no drip texting of its own. It does send one automatic first text, set at step 13: **Admin > Lead Flow**, pencil icon on the source, **+ Add Initial Text Message** on the rule, pick the template, set the delay and the sending number, then save. Every later text in the plans above is a task, so a person sends it.
 
 | Lead source | Template |
 |---|---|
@@ -162,9 +164,13 @@ In USD, before tax, read on 2026-12-31. Check the vendor's page before buying.
 | Cloudflare Workers and D1 free plan | 0 |
 | **Total needed** | **69** |
 
+| Once a year | USD |
+|---|---|
+| A new .ca domain used only for the sign-in page, at Porkbun: 9 the first year, then this to renew (a .com is 12) | 10 |
+
 | Only if wanted | USD |
 |---|---|
-| A second Follow Up Boss user to hold the key, per month | 69 |
+| A second Follow Up Boss user, only to keep the kit's key apart from your own login, per month | 69 |
 | Follow Up Boss calling add on, per user per month, to call from inside it (33 when billed annually) | 39 |
 | slybroadcast, 100 voicemails a month, 3 month minimum | 8 |
 | Zapier Professional, only past a two step Zap or 100 tasks a month | 20 |
@@ -180,9 +186,11 @@ For view tracking, BombBomb connects to Follow Up Boss directly, without Zapier,
 
 ## Each new listing
 
-Add one entry under `listings` in `plan.json` with its `video` link, then `npx wrangler deploy` and `python fubkit.py qr`. To have the code work only during the open house, add `"open": {"from": "2027-01-09T13:00:00-05:00", "to": "2027-01-09T16:00:00-05:00"}` to the entry. The page takes at most 150 sign-ins a day (`daily_cap`).
+Record the listing's video first: the deploy and the code both need its link. Add one entry under `listings` in `plan.json` with that `video` link, then `npx wrangler deploy` and `python fubkit.py qr`. To have the code work only during the open house, add `"open": {"from": "2027-01-09T13:00:00-05:00", "to": "2027-01-09T16:00:00-05:00"}` to the entry. The page takes at most 150 sign-ins a day (`daily_cap`).
 
 ## What runs by itself
+
+While `DEMO = "1"` the job only retries made-up sign-ins and writes the weekly task. With it off, it reaches every contact and every action plan in the account, including plans you made yourself and people who never used the sign-in page.
 
 Every five minutes the Worker tries again any sign-in or unsubscribe that did not save, records implied consent for new inquiries, and pauses the running plans of anyone who unsubscribed, says they have an agent, or whose implied consent ran out. When a lead becomes a past client or a listing client, the lead plans that were running before are paused. A pause can come up to five minutes late, so an email set for day 0 may already have gone.
 
@@ -190,5 +198,5 @@ Once a week it writes a task in Follow Up Boss with the counts, on a contact nam
 
 ## Unsubscribes and handing over
 
-1. Every message links to https://openhouse-signin.dcruz-666.workers.dev/unsubscribe. A reply asking to unsubscribe still has to be acted on by hand within 10 business days: paste the address into that page.
-2. To end the kit's access, remove the second user from the account: each user has their own API key. Then `npx wrangler delete` removes the pages and the schedule.
+1. Every message links to https://openhouse-signin.dcruz-666.workers.dev/unsubscribe. Any reply, call or text asking to stop: enter their email or phone number on that page, within 10 business days.
+2. To end the kit's access, delete its key under Admin > API (or remove the separate user, if you made one). Then `npx wrangler delete` removes the pages and the schedule.

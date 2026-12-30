@@ -8,6 +8,7 @@ import datetime
 import json
 import random
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 import urllib.parse
 import urllib.request
 
@@ -28,9 +29,11 @@ def ago(days):
 
 
 class Job(Servers):
+    demo = "0"
+
     def setUp(self):
         super().setUp()
-        self.url = self.worker()
+        self.url = self.worker(DEMO=self.demo)
         self.clock = NOW
 
     def run_job(self, later=0):
@@ -51,6 +54,23 @@ class Job(Servers):
 
     def statuses(self, person):
         return {a["actionPlanId"]: a["status"] for a in self.state.applied if a["personId"] == person["id"]}
+
+
+class DemoTests(Job):
+    demo = "1"
+
+    def test_in_demo_mode_what_is_in_the_account_is_left_alone(self):
+        opted_out = self.state.add_person(tags=["Unsubscribed"])
+        self.state.enrol(opted_out, BUYER)
+        old = self.state.add_person(customConsentBasis="implied inquiry", customConsentDate=ago(400))
+        self.state.enrol(old, OTHER)
+        lead = self.state.add_person()
+        self.state.add_event(lead, "Registration", ago(1))
+        done = self.run_job()
+        self.assertEqual((self.statuses(opted_out), self.statuses(old)), ({BUYER: "Running"}, {OTHER: "Running"}))
+        self.assertFalse(lead.get("customConsentBasis"))
+        # The weekly task still shows that the job is running.
+        self.assertIs(done["reported"], True)
 
 
 class PauseTests(Job):
@@ -298,8 +318,8 @@ class ReportTests(Job):
         self.assertEqual(len(self.reports()), 2)
 
 
-class RandomAccountTests(Job):
-    """Rules that have to hold whatever order things happen in."""
+class RandomAccount(Job):
+    """One random account: rules that have to hold whatever order things happen in."""
 
     BASES = [None, "none", "withdrawn", "express: email, text", "implied inquiry", "implied business"]
 
@@ -330,61 +350,75 @@ class RandomAccountTests(Job):
             return person["customConsentDate"] >= ago(183)
         return True
 
-    def test_random_accounts_with_failures_end_up_lawful(self):
-        for seed in range(10):
-            dice = random.Random(seed)
-            state = self.state
-            state.people.clear(), state.applied.clear(), state.events.clear(), state.tasks.clear()
-            state.page = dice.choice([3, 5, 100])
-            self.url = self.worker()
-            self.world(dice)
-            # What a no or a yes had on file at the start, which nothing the job does may write over.
-            settled = {p["id"]: p.get("customConsentBasis") for p in state.people
-                       if "Unsubscribed" in p["tags"] or p.get("customConsentBasis") == "withdrawn"
-                       or str(p.get("customConsentBasis")).startswith("express")}
-            first_people = list(state.people)
-            waiting = []
-            for step in range(6):
-                # People already there inquire again or become clients, and a rule in the account enrols them again.
-                if first_people and dice.random() < 0.6:
-                    someone = dice.choice(first_people)
-                    if dice.random() < 0.5:
-                        state.add_event(someone, "Registration", ago(dice.choice([0, 200])))
-                    else:
-                        someone["stage"] = dice.choice(["Past Client", "Active Listing"])
-                        state.enrol(someone, PAST if someone["stage"] == "Past Client" else LISTING, date=ago(0))
-                    state.enrol(someone, dice.choice([BUYER, SELLER]), date=ago(0))
-                state.fail = []
-                if dice.random() < 0.4:
-                    state.fail = [dice.choice([("PUT", "actionPlansPeople", 500), ("PUT", "people", 500),
-                                               ("GET", "events", 500), ("POST", "actionPlansPeople", 500)])]
-                email = "new%d-%d@example.com" % (seed, step)
+    seed = 0
+
+    def lawful(self):
+        seed = self.seed
+        dice = random.Random(seed)
+        state = self.state
+        state.page = dice.choice([3, 5, 100])
+        self.world(dice)
+        # What a no or a yes had on file at the start, which nothing the job does may write over.
+        settled = {p["id"]: p.get("customConsentBasis") for p in state.people
+                   if "Unsubscribed" in p["tags"] or p.get("customConsentBasis") == "withdrawn"
+                   or str(p.get("customConsentBasis")).startswith("express")}
+        first_people = list(state.people)
+        waiting = []
+        for step in range(6):
+            # People already there inquire again or become clients, and a rule in the account enrols them again.
+            if first_people and dice.random() < 0.6:
+                someone = dice.choice(first_people)
                 if dice.random() < 0.5:
-                    self.assertEqual(self.post(visit(email=email, phone="")), 200)
-                    waiting.append((email, True))
-                    if dice.random() < 0.4:
-                        self.assertEqual(self.post({"contact": email}, UNSUBSCRIBE), 200)
-                        waiting[-1] = (email, False)
-                self.assertLessEqual(self.run_job()["requests"], 45, seed)
-            state.fail = []
-            for _ in range(30):
-                self.run_job()
-            self.assertEqual(self.rows("SELECT * FROM queue"), [], seed)
-            running = {a["personId"] for a in state.applied if a["status"] == "Running"}
-            for person in state.people:
-                where = "seed %d person %s" % (seed, {k: v for k, v in person.items() if k != "emails"})
-                if person["id"] in running:
-                    self.assertTrue(self.may_send(person, state.events), where)
-                if person["id"] in settled:
-                    self.assertEqual(person.get("customConsentBasis"), settled[person["id"]], where)
-            for email, wants in waiting:
-                person = state.person(email)
-                statuses = [a["status"] for a in state.applied if a["personId"] == person["id"]]
-                if wants:
-                    self.assertEqual(statuses, ["Running"], "seed %d %s" % (seed, email))
+                    state.add_event(someone, "Registration", ago(dice.choice([0, 200])))
                 else:
-                    self.assertNotIn("Running", statuses, "seed %d %s" % (seed, email))
-                    self.assertEqual(person["customConsentBasis"], "withdrawn", "seed %d %s" % (seed, email))
+                    someone["stage"] = dice.choice(["Past Client", "Active Listing"])
+                    state.enrol(someone, PAST if someone["stage"] == "Past Client" else LISTING, date=ago(0))
+                state.enrol(someone, dice.choice([BUYER, SELLER]), date=ago(0))
+            state.fail = []
+            if dice.random() < 0.4:
+                state.fail = [dice.choice([("PUT", "actionPlansPeople", 500), ("PUT", "people", 500),
+                                           ("GET", "events", 500), ("POST", "actionPlansPeople", 500)])]
+            email = "new%d-%d@example.com" % (seed, step)
+            if dice.random() < 0.5:
+                self.assertEqual(self.post(visit(email=email, phone="")), 200)
+                waiting.append((email, True))
+                if dice.random() < 0.4:
+                    self.assertEqual(self.post({"contact": email}, UNSUBSCRIBE), 200)
+                    waiting[-1] = (email, False)
+            self.assertLessEqual(self.run_job()["requests"], 45, seed)
+        state.fail = []
+        for _ in range(30):
+            self.run_job()
+        self.assertEqual(self.rows("SELECT * FROM queue"), [], seed)
+        running = {a["personId"] for a in state.applied if a["status"] == "Running"}
+        for person in state.people:
+            where = "seed %d person %s" % (seed, {k: v for k, v in person.items() if k != "emails"})
+            if person["id"] in running:
+                self.assertTrue(self.may_send(person, state.events), where)
+            if person["id"] in settled:
+                self.assertEqual(person.get("customConsentBasis"), settled[person["id"]], where)
+        for email, wants in waiting:
+            person = state.person(email)
+            statuses = [a["status"] for a in state.applied if a["personId"] == person["id"]]
+            if wants:
+                self.assertEqual(statuses, ["Running"], "seed %d %s" % (seed, email))
+            else:
+                self.assertNotIn("Running", statuses, "seed %d %s" % (seed, email))
+                self.assertEqual(person["customConsentBasis"], "withdrawn", "seed %d %s" % (seed, email))
+
+
+class RandomAccountTests(unittest.TestCase):
+    def test_random_accounts_with_failures_end_up_lawful(self):
+        def one(seed):
+            case = RandomAccount("lawful")
+            case.seed = seed
+            return case.run()
+
+        # Each account has its own stand-in and Worker, so they can run side by side.
+        with ThreadPoolExecutor(10) as pool:
+            results = list(pool.map(one, range(10)))
+        self.assertEqual([text for result in results for _, text in result.failures + result.errors], [])
+        self.assertEqual(sum(result.testsRun for result in results), 10)
 
 
 if __name__ == "__main__":

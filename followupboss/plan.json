@@ -22,8 +22,11 @@
       {"item": "Follow Up Boss Grow, one user, billed monthly (58 when billed annually)", "usd": 69},
       {"item": "Cloudflare Workers and D1 free plan", "usd": 0}
     ],
+    "yearly": [
+      {"item": "A new .ca domain used only for the sign-in page, at Porkbun: 9 the first year, then this to renew (a .com is 12)", "usd": 10}
+    ],
     "optional": [
-      {"item": "A second Follow Up Boss user to hold the key, per month", "usd": 69},
+      {"item": "A second Follow Up Boss user, only to keep the kit's key apart from your own login, per month", "usd": 69},
       {"item": "Follow Up Boss calling add on, per user per month, to call from inside it (33 when billed annually)", "usd": 39},
       {"item": "slybroadcast, 100 voicemails a month, 3 month minimum", "usd": 8},
       {"item": "Zapier Professional, only past a two step Zap or 100 tasks a month", "usd": 20},
@@ -123,28 +126,28 @@
     },
     {
       "name": "Past client 1 - settling in",
-      "subject": "How is the new place?",
+      "subject": "How are things going?",
       "paragraphs": [
         "Hi %contact_first_name%,",
-        "You have had a few weeks in the new place now. How is it going? If you need a name for any work around the house, ask me.",
+        "It has been a few weeks since we wrapped up. How are things going? If you need a name for any work on a property, ask me.",
         "%agent_first_name%"
       ]
     },
     {
       "name": "Past client 2 - six months",
-      "subject": "Six months in",
+      "subject": "Six months on",
       "paragraphs": [
         "Hi %contact_first_name%,",
-        "It has been about six months. If you would like to know what homes near yours are selling for, I can send that over.",
+        "It has been about six months. If you would like to know what homes in your area are selling for, I can send that over.",
         "%agent_first_name%"
       ]
     },
     {
       "name": "Past client 3 - one year",
-      "subject": "One year in your home",
+      "subject": "One year on",
       "paragraphs": [
         "Hi %contact_first_name%,",
-        "It has been a year since the move. I hope it has been a good one. I am around if you or someone you know has a question about buying or selling.",
+        "It has been about a year since we worked together. I hope it has been a good one. I am around if you or someone you know has a question about buying or selling.",
         "%agent_first_name%"
       ]
     },
@@ -162,7 +165,7 @@
       "subject": "Your first week on the market",
       "paragraphs": [
         "Hi %contact_first_name%,",
-        "Here is where we are after the first week. I will go through the showings and feedback with you on a call.",
+        "Your home has been on the market for a week. Can we set up a call to go over how the first week went? Tell me a time that suits you.",
         "%agent_first_name%"
       ]
     }

@@ -58,7 +58,7 @@ ${input("First name", "text", "first_name", "required maxlength=60 autocomplete=
 ${input("Last name", "text", "last_name", "maxlength=60 autocomplete=family-name")}
 ${input("Email", "email", "email", "required maxlength=120 autocomplete=email")}
 ${input("Phone", "tel", "phone", "maxlength=30 autocomplete=tel")}
-${tick("has_agent", "I am already working with a real estate agent.")}
+${tick("has_agent", "I am already working with another real estate agent.")}
 ${tick("consent", fill(plan.consent_wording.follow_up))}
 ${tick("voicemail", fill(plan.consent_wording.voicemail))}
 <div class=hp aria-hidden=true><label>Leave this empty <input type=text name=leave_blank tabindex=-1 autocomplete=off></label></div>

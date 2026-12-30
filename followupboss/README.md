@@ -48,7 +48,7 @@ Cloudflare's free plan allows five scheduled triggers per account. On an account
 - Unsubscribing tags the person, records consent as withdrawn and pauses their running plans. The job pauses them again if a rule in the account enrols them again, within five minutes.
 - A sign-in or unsubscribe the account does not take is kept in D1 and tried again, and after three tries becomes a task. A second sign-in never restarts a plan.
 - Once a week the job writes a task with the counts, which also shows it is still running.
-- With `DEMO = "1"` the public page takes only `example.com` emails and `555-01` numbers.
+- With `DEMO = "1"` the public page takes only `example.com` emails and `555-01` numbers, and the job only retries and writes the weekly task. With it off, the job works on every contact and action plan in the account.
 
 ## Known limits
 
@@ -62,7 +62,7 @@ On 2026-12-31, against my own Follow Up Boss trial with made-up people, and the 
 
 - `apply --write --overwrite` added the Listing video field and updated 19 templates, and a second run changed nothing.
 - `test --write` with the live page passed 52 of 52 checks, including one person per email after two sign-ins, a plan running for each sequence, every template preview filled in with the person's name, no text sent, no plan for an unticked box, and a paused plan after unsubscribing. The plans used were ready made stand-ins.
-- The scheduled handler was run once on Cloudflare in a `wrangler dev --remote --test-scheduled` session, on the deployed database, after made-up records were set up for it. It saved a waiting sign-in, paused the plan of an unsubscribed person, of one whose implied consent had run out and the lead plan of one who had become a past client, recorded consent for a new inquiry and wrote the weekly task, in 22 outside requests. My Cloudflare account had all five free triggers in use, so the five minute schedule itself has not run.
+- The scheduled handler was run on Cloudflare in `wrangler dev --remote --test-scheduled` sessions, on the deployed database, after made-up records were set up for it. With demo mode on it left the records alone. With it off it paused the plan of an unsubscribed person and of one whose implied consent had run out, and recorded consent for a new inquiry. An earlier run the same day also saved a waiting sign-in, paused the lead plan of a new past client and wrote the weekly task, in 22 outside requests. My Cloudflare account had all five free triggers in use, so the five minute schedule itself has not run.
 - `preflight` reported the trial's missing inbox, texting number, system key and action plans.
 
 Nothing was sent to anyone, and the voicemail Zap and BombBomb connection were not built.
@@ -71,8 +71,8 @@ Two things the real account showed that the API reference does not spell out: th
 
 ```bash
 pip install segno==1.6.6 opencv-python-headless
-python -m unittest test_openhouse test_fubkit test_job  # 93 tests against a stand-in server, needs Node 22, no key
-python mutants.py                                        # 90 guards broken on purpose, all caught (2026-12-31)
+python -m unittest test_openhouse test_fubkit test_job  # 98 tests against a stand-in server, needs Node 22, no key
+python mutants.py                                        # 91 guards broken on purpose, all caught (2026-12-31)
 ```
 
 The API calls to apply a plan are marked for retirement with Follow Up Boss's Automations 2.0 rollout, with no date given.

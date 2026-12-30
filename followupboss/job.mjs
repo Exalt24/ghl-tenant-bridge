@@ -259,8 +259,11 @@ async function sweep(api, env, now) {
 export async function run(env, now = new Date()) {
   const api = client(env);
   const done = { at: now.toISOString() };
+  const steps = [["reported", report], ["saved", retry]];
+  // While the pages take only made-up contacts, what was already in the account is left alone.
+  if (env.DEMO !== "1") steps.push(["inquiries", recordInquiries], ["paused", sweep]);
   // One failing step does not keep the others from running.
-  for (const [name, step] of [["reported", report], ["saved", retry], ["inquiries", recordInquiries], ["paused", sweep]]) {
+  for (const [name, step] of steps) {
     try {
       done[name] = await step(api, env, now);
     } catch (error) {

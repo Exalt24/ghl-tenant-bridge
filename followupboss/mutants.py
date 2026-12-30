@@ -112,6 +112,7 @@ MUTANTS = {
     },
     "job.mjs": {
         "a run goes over the free limit": ("const LIMIT = 45;", "const LIMIT = 4500;"),
+        "demo mode changes the account": ('if (env.DEMO !== "1") steps.push(', "steps.push("),
         "an unsubscribed person runs on": ('basisOf(person) === "withdrawn") return "unsubscribed";',
                                            'basisOf(person) === "never") return "";'),
         "someone with an agent runs on": ('if (tagged(person, HAS_AGENT)) return "has an agent";', ""),

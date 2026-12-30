@@ -654,19 +654,41 @@ class SheetTests(Servers):
         sheet = fubkit.sheet(PLAN)
         steps = ["npx wrangler login", "system-registration", "email inbox", "texting number", "SPF, DKIM and DMARC",
                  "python fubkit.py preflight", "Edit `plan.json`", "your own domain before any code is printed",
-                 "python fubkit.py apply --write", "npx wrangler deploy", "npx wrangler secret put FUB_API_KEY",
-                 "npx wrangler secret put FUB_SYSTEM_KEY", "python fubkit.py consent", "Build the action plans",
-                 "python fubkit.py test --write", 'Set `DEMO = "0"`', "python fubkit.py qr"]
+                 "run `python fubkit.py sheet`", "python fubkit.py apply --write", "python fubkit.py consent",
+                 "npx wrangler deploy", "npx wrangler secret put FUB_API_KEY", "npx wrangler secret put FUB_SYSTEM_KEY",
+                 "Build the action plans", "python fubkit.py test --write", 'Set `DEMO = "0"`',
+                 "Now switch on the automations", "python fubkit.py qr"]
         at = [sheet.index(step) for step in steps]
         self.assertEqual(at, sorted(at))
 
     def test_it_covers_the_handover_the_bill_and_the_work_by_hand(self):
         sheet = fubkit.sheet(PLAN)
-        for needed in ("a second user with the Admin role", "remove the second user", "Never use an Auto Outreach",
+        for needed in ("Admin > API > Create API Key", "delete its key under Admin > API", "Never use an Auto Outreach",
                        "| **Total needed** | **69** |", "With every optional line: **275**.",
                        "| Open House Visitor | 1 | 1 | 0 |", "| Online Buyer Lead | 2 | 1 | 0 |",
                        "| Seller Valuation Lead | 1 | 0 | 1 |", "**Pause after you talk.**"):
             self.assertIn(needed.lower(), sheet.lower())
+
+    def test_nothing_reaches_a_real_lead_before_the_pages_take_real_addresses(self):
+        sheet = fubkit.sheet(PLAN)
+        for needed in ("Leave the automations, the Lead Flow rules and the first texts for step 13",
+                       "Do this at step 13, not before.", "Switch these on at step 13.", "set at step 13",
+                       "your own plans too", "never the sample one", "not checked here"):
+            self.assertIn(needed, sheet)
+
+    def test_it_says_what_to_do_when_life_does_not_follow_the_plan(self):
+        sheet = fubkit.sheet(PLAN)
+        for needed in ("as soon as they accept an offer", "Any reply, call or text asking to stop",
+                       "every DNS record is copied first", "| Once a year | USD |", "Record the listing's video first"):
+            self.assertIn(needed, sheet)
+
+    def test_the_wording_fits_every_kind_of_client(self):
+        words = {t["name"]: t["subject"] + " " + " ".join(t["paragraphs"]) for t in PLAN["email_templates"]}
+        for name, text in words.items():
+            if name.startswith("Past client"):
+                for assumed in ("new place", "the move", "your home", "near yours"):
+                    self.assertNotIn(assumed, text, name)
+        self.assertIn("set up a call", words["Listing 2 - first week"])
 
     def test_preflight_says_what_is_missing(self):
         found = dict((words.split(",")[0].split(":")[0], ready) for ready, words in
@@ -679,6 +701,10 @@ class SheetTests(Servers):
 
 
 class VideoTests(Servers):
+    def test_the_box_asks_about_another_agent(self):
+        with urllib.request.urlopen(self.worker() + "/signin?listing=12-sample-street", timeout=30) as reply:
+            self.assertIn("working with another real estate agent", reply.read().decode())
+
     def test_each_person_gets_the_video_of_the_home_they_visited(self):
         plan = copy.deepcopy(PLAN)
         plan["listings"].append({"id": "9-king", "video": "https://youtu.be/abc", "property": {"street": "9 King"}})
