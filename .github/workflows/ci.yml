@@ -51,12 +51,28 @@ jobs:
       - name: Pipedrive pipeline report, on a stand-in server (no token)
         run: python -m unittest test_report
         working-directory: pipedrive
-      - name: Follow Up Boss kit and its Worker, on a stand-in server (no key)
-        run: |
-          pip install segno==1.6.6 opencv-python-headless==4.10.0.84
-          python -m unittest test_openhouse test_fubkit
-          python mutants.py
+
+  # The Follow Up Boss kit, its Worker and its scheduled job, on a stand-in server: no account, no key. A job of its
+  # own because breaking each guard in turn takes longer than the rest of the app's tests together.
+  followupboss:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
         working-directory: followupboss
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install segno==1.6.6 opencv-python-headless==4.10.0.84
+      - name: Suite
+        run: python -m unittest test_openhouse test_fubkit test_job
+      - name: Every guard has a mutant that the tests catch
+        run: python mutants.py
 
   # The sales morning report, on hand-worked days and a stand-in HighLevel: no account, no token.
   salesreport:

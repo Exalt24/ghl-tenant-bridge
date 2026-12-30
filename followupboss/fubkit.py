@@ -1,15 +1,18 @@
 """Load a follow up plan into Follow Up Boss through its official API, then prove it worked.
 
 `python fubkit.py check`            is the plan file sound and lawful to send (no account needed)
-`python fubkit.py apply --write`    create or update the templates and consent fields
+`python fubkit.py preflight`        what the account still lacks before anything can be sent
+`python fubkit.py apply --write`    create the templates and consent fields; `--overwrite` replaces edited wording
+`python fubkit.py consent --csv f`  record the consent basis and date of contacts already there or imported
 `python fubkit.py test --write`     put made-up leads through every sequence and read them back
 `python fubkit.py sheet`            the build sheet for the steps only the account owner can click
 `python fubkit.py qr`               one QR code per listing, pointing at the sign-in page
 `python fubkit.py retire --write`   move the made-up test leads to the Trash stage
 
-apply, test and retire change nothing without --write. The key is read from FUB_API_KEY.
+apply, consent, test and retire change nothing without --write. The key is read from FUB_API_KEY.
 """
 import argparse
+import csv
 import datetime
 import json
 import os
@@ -17,6 +20,7 @@ import pathlib
 import re
 import sys
 import time
+import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,13 +31,19 @@ HERE = pathlib.Path(__file__).parent
 PLAN_FILE = HERE / "plan.json"
 TEST_TAG = "kit-test"
 OPTED_OUT_TAG = "Unsubscribed"
+SYSTEM = "open-house-signin"
+# The builder's own demonstration address, which no other business may send its people to.
+SAMPLE_SITE = "openhouse-signin.dcruz-666.workers.dev"
+# The word in a consent file, and what is written on the person.
+CONSENT_WORDS = {"inquiry": "implied inquiry", "purchase": "implied business", "express": "express: email, text"}
 TEXT_LIMIT = 300  # Follow Up Boss caps a first text at 300 characters a line.
 # Days that consent lasts under Canada's anti spam law when nobody has ticked a box.
 CONSENT_DAYS = {"implied_inquiry": 183, "implied_business": 730}
 EXPRESS = ("express", "express_voicemail")
 MERGE_FIELDS = {"contact_first_name", "agent_first_name", "agent_name", "agent_phone", "agent_email",
-                "company_name", "greeting_time", "inquiry_address"}
-CUSTOM_FIELDS = (("Consent basis", "customConsentBasis", "text"), ("Consent date", "customConsentDate", "date"))
+                "company_name", "greeting_time", "inquiry_address", "custom_listing_video"}
+CUSTOM_FIELDS = (("Consent basis", "customConsentBasis", "text"), ("Consent date", "customConsentDate", "date"),
+                 ("Listing video", "customListingVideo", "text"))
 
 
 class ApiError(RuntimeError):
@@ -75,36 +85,98 @@ def unsubscribe_url(plan):
     return plan["site_url"].rstrip("/") + "/unsubscribe"
 
 
+def fill(text, plan):
+    """{business}, {brokerage} and {phone} are read from the sender, so each is typed once."""
+    return re.sub(r"\{(business|brokerage|phone)\}", lambda found: plan["sender"][found[1]], text)
+
+
 def render_email(template, plan):
     """The template as Follow Up Boss stores it, with the sender and the way out on every one."""
     sender = plan["sender"]
     parts = ["<p>%s</p>" % text for text in template["paragraphs"]]
     video = template.get("video")
     if video:
-        picture = ('<img src="%s" width="480" alt="%s"><br>' % (video["picture"], video["label"])
-                   if video.get("picture") else "")
-        parts.insert(-1, '<p><a href="%s">%s&#9654; %s</a></p>' % (video["url"], picture, video["label"]))
-    parts.append('<p>%s, %s. %s, %s.<br>You are getting this because you asked us about real estate. '
+        # One template for every listing: the person's own field says which home, and the page sends them on.
+        url = plan["site_url"].rstrip("/") + "/video?home=%custom_listing_video%"
+        parts.insert(-1, '<p><a href="%s">&#9654; %s</a></p>' % (url, video["label"]))
+    parts.append('<p>%s, %s, %s. %s, %s.<br>You are getting this because you asked us about real estate. '
                  '<a href="%s">Unsubscribe</a> at any time, or reply with the word unsubscribe.</p>'
-                 % (sender["business"], sender["mailing_address"], sender["email"], sender["phone"],
-                    unsubscribe_url(plan)))
+                 % (sender["business"], sender["brokerage"], sender["mailing_address"], sender["email"],
+                    sender["phone"], unsubscribe_url(plan)))
     return {"name": template["name"], "subject": template["subject"], "body": "".join(parts)}
 
 
 def render_text(template, plan):
-    footer = " %%agent_first_name%%, %s. Opt out: %s" % (plan["sender"]["business"], unsubscribe_url(plan))
+    footer = " %%agent_first_name%%, %s, %s. Opt out: %s" % (
+        plan["sender"]["business"], plan["sender"]["brokerage"].rstrip("."), unsubscribe_url(plan))
     return {"name": template["name"], "message": template["message"] + footer}
 
 
-def check(plan):
+def demo_on(config):
+    """Whether the Worker's config still keeps real people out."""
+    return tomllib.loads(pathlib.Path(config).read_text(encoding="utf-8")).get("vars", {}).get("DEMO") == "1"
+
+
+def samples(plan):
+    """What is still made up. Harmless in a demonstration, never to be sent to a real person."""
+    sender, found = plan["sender"], []
+    for field in ("business", "brokerage", "mailing_address"):
+        if "sample" in sender[field].lower():
+            found.append("the sender's %s is still the sample one" % field)
+    if re.search(r"@(example\.(com|net|org)|[^@]*\.(test|example|invalid))$", sender["email"].strip().lower()):
+        found.append("the sender's email is still a sample address")
+    if re.search(r"555\D*01\d\d\s*$", sender["phone"]):
+        found.append("the sender's phone is still a made-up 555-01 number")
+    if SAMPLE_SITE in plan["site_url"]:
+        found.append("site_url is still the sample site")
+    for listing in plan["listings"]:
+        if "sample" in (listing["property"]["street"] + listing["property"].get("city", "")).lower():
+            found.append("listing %s is still the sample home" % listing["id"])
+        host = urllib.parse.urlsplit(listing.get("video", "")).hostname or ""
+        if re.search(r"(^|\.)example(\.(com|net|org))?$", host):
+            found.append("listing %s still has an example video link" % listing["id"])
+    return found
+
+
+def listing_problems(plan):
+    problems = []
+    wants_video = any(t.get("video") for t in plan["email_templates"])
+    for listing in plan["listings"]:
+        if wants_video and not listing.get("video", "").startswith("https://"):
+            problems.append("listing %s has no https video link" % listing["id"])
+        if "open" in listing:
+            try:
+                start, end = (datetime.datetime.fromisoformat(listing["open"][k]) for k in ("from", "to"))
+                if not (start.tzinfo and end.tzinfo and start < end):
+                    raise ValueError
+            except (KeyError, TypeError, ValueError):
+                problems.append("listing %s needs open from and to as dated times with an offset, from first"
+                                % listing["id"])
+    if not (isinstance(plan.get("daily_cap"), int) and plan["daily_cap"] > 0):
+        problems.append("daily_cap has to be a number above zero")
+    return problems
+
+
+def check(plan, live=False):
     """Everything wrong with the plan file, as sentences. An empty list means it may be loaded."""
     problems = []
     sender = plan.get("sender", {})
-    for field in ("business", "mailing_address", "email", "phone"):
+    for field in ("business", "brokerage", "mailing_address", "email", "phone"):
         if not sender.get(field, "").strip():
             problems.append("the sender has no %s, which every commercial message has to carry" % field)
     if problems:
         return problems
+    if live:
+        problems += samples(plan)
+    problems += listing_problems(plan)
+    spoken = [("the follow up box", plan["consent_wording"]["follow_up"], ("business", "brokerage")),
+              ("the voicemail box", plan["consent_wording"]["voicemail"], ("business",))]
+    spoken += [("the voicemail script", s["voicemail_script"], ("business", "brokerage", "phone"))
+               for s in plan["sequences"] if "voicemail_script" in s]
+    for where, words, needed in spoken:
+        for name in needed:
+            if "{%s}" % name not in words:
+                problems.append("%s does not take {%s} from the sender" % (where, name))
     emails = {t["name"]: render_email(t, plan) for t in plan["email_templates"]}
     texts = {t["name"]: render_text(t, plan) for t in plan["text_templates"]}
     if len(emails) != len(plan["email_templates"]) or len(texts) != len(plan["text_templates"]):
@@ -150,8 +222,17 @@ def check(plan):
     return problems
 
 
-def same(wanted, found):
-    return all(" ".join(str(found.get(k, "")).split()) == " ".join(v.split()) for k, v in wanted.items())
+def differences(wanted, found):
+    """Where the account's wording and the plan's part ways, one line a field. Empty when they match."""
+    lines = []
+    for key, value in wanted.items():
+        mine, theirs = " ".join(value.split()), " ".join(str(found.get(key, "")).split())
+        if mine != theirs:
+            at = next((i for i, (a, b) in enumerate(zip(mine, theirs)) if a != b), min(len(mine), len(theirs)))
+            start = max(0, at - 30)
+            lines.append('%s: the account has "%s", the plan has "%s"'
+                         % (key, theirs[start:at + 50], mine[start:at + 50]))
+    return lines
 
 
 TEMPLATE_KINDS = (
@@ -160,17 +241,18 @@ TEMPLATE_KINDS = (
 )
 
 
-def apply(api, plan, write):
-    """Create what is missing, update what differs, leave the rest. Matched by name."""
+def apply(api, plan, write, overwrite=False):
+    """Create what is missing and leave the rest. Matched by name. Wording that differs from the plan may have been
+    edited in the app, so it is shown and kept unless overwrite says otherwise."""
     done = []
     fields = {row["name"] for row in api.every("/customFields", "customfields")}
     for label, name, kind in CUSTOM_FIELDS:
         if name in fields:
-            done.append(("field", label, "unchanged"))
+            done.append(("field", label, "unchanged", []))
             continue
         if write:
             api.call("POST", "/customFields", body={"label": label, "type": kind})
-        done.append(("field", label, "create"))
+        done.append(("field", label, "create", []))
     for kind, path, key, section, render in TEMPLATE_KINDS:
         found = {row["name"]: row for row in api.every(path, key)}
         for template in plan[section]:
@@ -179,17 +261,76 @@ def apply(api, plan, write):
             if row is None:
                 if write:
                     api.call("POST", path, body=wanted)
-                done.append((kind, wanted["name"], "create"))
+                done.append((kind, wanted["name"], "create", []))
                 continue
             if "body" in wanted and "body" not in row:
                 _, row = api.call("GET", "%s/%s" % (path, row["id"]))
-            if same(wanted, row):
-                done.append((kind, wanted["name"], "unchanged"))
+            changed = differences(wanted, row)
+            if not changed:
+                done.append((kind, wanted["name"], "unchanged", []))
                 continue
-            if write:
+            if write and overwrite:
                 api.call("PUT", "%s/%s" % (path, row["id"]), body=wanted)
-            done.append((kind, wanted["name"], "update"))
+            done.append((kind, wanted["name"], "update" if overwrite else "differs", changed))
     return done
+
+
+def stronger(person, basis, date):
+    """Why what is on file stays, or nothing when the new record should replace it."""
+    current = str(person.get("customConsentBasis") or "")
+    if OPTED_OUT_TAG in person.get("tags", []) or current == "withdrawn":
+        return "kept: they unsubscribed"
+    if current.startswith("express"):
+        return "kept: express consent is on file"
+    days = {name.replace("_", " "): count for name, count in CONSENT_DAYS.items()}
+    if basis in days and current in days and person.get("customConsentDate"):
+        ends = datetime.date.fromisoformat(person["customConsentDate"][:10]) + datetime.timedelta(days[current])
+        if ends >= date + datetime.timedelta(days[basis]):
+            return "kept: what is on file lasts as long"
+    return ""
+
+
+def record_consent(api, rows, write, today):
+    """Rows of email, basis (inquiry, purchase or express) and date, for contacts already in the account."""
+    done = []
+    for row in rows:
+        row = {str(k).strip().lower(): str(v or "").strip() for k, v in row.items() if k}
+        email, basis = row.get("email", "").lower(), CONSENT_WORDS.get(row.get("basis", "").lower())
+        try:
+            date = datetime.date.fromisoformat(row.get("date", ""))
+        except ValueError:
+            date = None
+        if not email or not basis or date is None or date > today:
+            done.append((email or "(no email)", "refused: needs an email, a basis of inquiry, purchase or express, "
+                         "and a past date as YYYY-MM-DD"))
+            continue
+        people = find_person(api, email)
+        if not people:
+            done.append((email, "not found in the account"))
+        for person in people:
+            kept = stronger(person, basis, date)
+            if not kept and write:
+                api.call("PUT", "/people/%s" % person["id"],
+                         body={"customConsentBasis": basis, "customConsentDate": date.isoformat()})
+            done.append((email, kept or "recorded %s, %s" % (basis, date.isoformat())))
+    return done
+
+
+def preflight(api, plan, system_key):
+    """(ready, sentence) for each thing the account needs. What the API cannot see is left as a step to do by hand."""
+    _, me = api.call("GET", "/me")
+    plans = {row["name"] for row in api.every("/actionPlans", "actionPlans")}
+    fields = {row["name"] for row in api.every("/customFields", "customfields")}
+    missing = [seq["plan"] for seq in plan["sequences"] if seq["plan"] not in plans]
+    absent = [label for label, name, _ in CUSTOM_FIELDS if name not in fields]
+    return [
+        (bool(me.get("connectedEmail")), "an email inbox is connected, which action plan emails are sent from"),
+        (bool(me.get("phone")), "this user has a texting number, which the first text is sent from"),
+        (bool(system_key), "FUB_SYSTEM_KEY is set, from registering the system"),
+        (not absent, "the custom fields exist" + (": %s missing, run apply --write" % ", ".join(absent)
+                                                  if absent else "")),
+        (not missing, "the action plans are built" + (": %s missing" % ", ".join(missing) if missing else "")),
+    ]
 
 
 def find_person(api, email):
@@ -257,6 +398,8 @@ def sign_up(api, plan, seq, group, person, today):
             else seq["consent"].replace("_", " ")
         change = {"tags": sorted({TEST_TAG, *(t for s in group for t in s["tags"])}),
                   "customConsentBasis": basis, "customConsentDate": today}
+        if seq["starts"]["by"] == "signin":
+            change["customListingVideo"] = plan["listings"][0]["id"]
         if stage:
             change["stage"] = stage
         mark_test_person(api, found[0], change)
@@ -278,7 +421,7 @@ def merged(api, kind, template_id, person_id, person):
     return body.get("mergedTemplate", "")
 
 
-def read_back(api, seq, person, plans, stand_in, ids, report):
+def read_back(api, plan, seq, person, plans, stand_in, ids, report):
     """Every claim about one lead in one sequence, each read from the account."""
     who = seq["id"]
     found = find_person(api, person["email"])
@@ -312,6 +455,7 @@ def read_back(api, seq, person, plans, stand_in, ids, report):
     templates += [("text template", s["template"]) for s in seq["steps"] if s["do"] == "text_task"]
     templates += [("text template", seq["first_text"])] if seq.get("first_text") else []
     bad = []
+    videos = {t["name"] for t in plan["email_templates"] if t.get("video")}
     for kind, name in templates:
         if (kind, name) not in ids:
             bad.append(name + " is not in the account")
@@ -319,6 +463,10 @@ def read_back(api, seq, person, plans, stand_in, ids, report):
         words = merged(api, kind, ids[(kind, name)], row["id"], person)
         if re.search(r"%[a-z_]+%", words) or person["first_name"] not in words:
             bad.append(name + " did not fill in")
+        if name in videos:
+            link = "/video?home=" + plan["listings"][0]["id"]
+            report(who, "the video link names the home they visited", link in words,
+                   link if link in words else "not in " + name)
     if templates:
         report(who, "templates fill in for this person", not bad, "; ".join(bad) or "%d merged" % len(templates))
     _, body = api.call("GET", "/textMessages", {"personId": row["id"]})
@@ -355,7 +503,7 @@ def run_test(api, plan, stand_in, worker_url, today, report):
             if not through_page and wanted_id and len(found) == 1 \
                     and not openhouse.on_plan(api, found[0]["id"], wanted_id):
                 api.call("POST", "/actionPlansPeople", body={"personId": found[0]["id"], "actionPlanId": wanted_id})
-            read_back(api, seq, person, plans, stand_in, ids, report)
+            read_back(api, plan, seq, person, plans, stand_in, ids, report)
     if worker_url:
         check_no_consent(api, plan, worker_url, listing, report)
         check_opt_out(api, plan, worker_url, listing, report)
@@ -435,29 +583,78 @@ def consent_words(basis):
             "implied_business": "implied by the business you did together, which lasts 2 years"}[basis]
 
 
+def by_hand(seq):
+    """The tasks a person does for each lead in this sequence, counted by kind."""
+    texts = sum(1 for step in seq["steps"] if step["do"] == "text_task")
+    calls = sum(1 for step in seq["steps"] if step["do"] == "task" and "call" in step["text"].lower())
+    other = sum(1 for step in seq["steps"] if step["do"] == "task") - calls
+    return calls, texts, other
+
+
+def cost_lines(plan):
+    costs = plan["costs"]
+    out = ["## What it costs a month", "",
+           "In USD, before tax, read on %s. Check the vendor's page before buying." % costs["read_on"], "",
+           "| Needed | USD |", "|---|---|"]
+    out += ["| %s | %d |" % (c["item"], c["usd"]) for c in costs["needed"]]
+    needed = sum(c["usd"] for c in costs["needed"])
+    out += ["| **Total needed** | **%d** |" % needed, "", "| Only if wanted | USD |", "|---|---|"]
+    out += ["| %s | %d |" % (c["item"], c["usd"]) for c in costs["optional"]]
+    out += ["", "With every optional line: **%d**." % (needed + sum(c["usd"] for c in costs["optional"]))]
+    return out
+
+
 def sheet(plan):
-    """The build sheet: what only a signed in account owner or admin can click, from the plan file."""
+    """The build sheet: every step to go live, in order, from the plan file."""
     site = plan["site_url"].rstrip("/")
     out = [
         "# Follow Up Boss build sheet", "",
         "Generated by `python fubkit.py sheet` from `plan.json`. Edit the plan file, not this page.", "",
-        "The API creates the templates, the consent fields and the leads. It has no call that creates an action plan, "
-        "an automation or a Lead Flow rule, so an account owner or admin clicks those in once.", "",
-        "## Before you start", "",
-        "1. `python fubkit.py apply --write`, so every template named below already exists.",
-        "2. Open the Admin menu. If it offers **Action Plans**, follow this page as written. If the account has moved "
-        "to Automations 2.0, action plans can no longer be created or started: build the same steps and days there. "
-        "The sign-in page and the test can no longer start them either: Follow Up Boss marks that API call for "
-        "retirement and starting a 2.0 automation needs a registered system. I have not seen the 2.0 screens, so no "
-        "clicks are written for them.",
-        "3. Edit the `sender` block in `plan.json` to the real business name, mailing address, email and phone, run "
-        "`apply --write` again, and set `DEMO = \"0\"` and `STAND_IN = \"0\"` in `wrangler.toml` before real visitors.",
-        "4. Follow Up Boss asks anyone connecting to it for a customer to register their system first "
-        "(https://apps.followupboss.com/system-registration). Put the key it gives in `FUB_SYSTEM_KEY`.",
+        "The API creates the templates, the custom fields and the leads. It has no call that creates an action plan, "
+        "an automation or a Lead Flow rule, so an account owner or admin clicks those in once. Do the steps below "
+        "from the top: a later one leans on an earlier one.", "",
+        "## Go live, in this order", "",
+        "1. Install Node 22 or later and Python 3.11 or later, run `pip install segno==1.6.6`, open a free "
+        "Cloudflare account and run `npx wrangler login`.",
+        "2. Register the system, which Follow Up Boss asks of anyone connecting for a customer: "
+        "https://apps.followupboss.com/system-registration. Put the name it is registered under in `wrangler.toml` as "
+        "`FUB_SYSTEM`, and set `FUB_SYSTEM` and `FUB_SYSTEM_KEY` in your terminal.",
+        "3. In Follow Up Boss: connect each agent's email inbox, because action plan emails are sent from it; get each "
+        "agent a Follow Up Boss texting number; and send from an address on your own domain, with SPF, DKIM and DMARC "
+        "records set at your email provider so the mail is not marked as junk.",
+        "4. Set `FUB_API_KEY` to the account owner's key (Admin > API) and run `python fubkit.py preflight`. It says "
+        "what is still missing.",
+        "5. Edit `plan.json`: the whole `sender` block, brokerage included, the listings with each one's `video` link, "
+        "and the privacy retention line.",
+        "6. Use your own domain before any code is printed, because a printed code cannot be changed. With the domain "
+        "on Cloudflare, add to `wrangler.toml` a `[[routes]]` entry with `pattern = \"signin.yourdomain.ca\"` and "
+        "`custom_domain = true`, and set `site_url` in `plan.json` to that address.",
+        "7. Run `python fubkit.py check`, then `python fubkit.py apply --write` with the owner's key, since only the "
+        "owner can create custom fields. Wording already in the account that differs from the plan is shown and left "
+        "alone; add `--overwrite` to replace it.",
+        "8. Add a second user with the Admin role, not Owner, only for this kit. An Agent's key sees only that agent's "
+        "contacts, so it is not enough. Deploy with `npx wrangler deploy`, which also creates the database and the "
+        "five minute schedule, then `npx wrangler secret put FUB_API_KEY` with the second user's key and "
+        "`npx wrangler secret put FUB_SYSTEM_KEY`.",
+        "9. Record consent for the people already in the account and for every CSV you import: make a file with the "
+        "columns `email,basis,date` (basis is `inquiry`, `purchase` or `express`), then `python fubkit.py consent "
+        "--csv contacts.csv` to read what it would do and add `--write`. Do this before the automations exist, so an "
+        "old client keeps the old date.",
+        "10. Build the action plans, the automations, the Lead Flow rules and the first text, all below.",
+        "11. Test while `DEMO = \"1\"`: `python fubkit.py test --write --worker-url " + site + "`, then "
+        "`python fubkit.py retire --write` to move the made-up leads to Trash. Read every line: a plan that is not "
+        "built yet shows as FAIL.",
+        "12. Set `DEMO = \"0\"` and `STAND_IN = \"0\"` in `wrangler.toml` and run `npx wrangler deploy`. The deploy "
+        "runs `check`, which now refuses any sample name, number, address or link.",
+        "13. Run `python fubkit.py qr` and print the code for the listing. It opens " + site + "/signin?listing=...",
         "", "## Action plans", "",
         "Open **Admin > Action Plans > + Action Plan** once for each plan. Name it exactly as below, because the "
         "sign-in page and the test find a plan by its name. Tick **Automatically pause this action plan when the "
         "lead responds**, add the steps, then **Save**. \"Run\" counts from the step before.",
+        "",
+        "If the Admin menu offers no **Action Plans**, the account has moved to Automations 2.0: action plans can no "
+        "longer be created or started, and the sign-in page, the test and the pauses cannot reach 2.0 automations "
+        "without more work on this kit. I have not seen the 2.0 screens, so no clicks are written for them.",
     ]
     for seq in plan["sequences"]:
         out += ["", "### " + seq["plan"], "", "| Step | Run after the previous step | Day | Action |",
@@ -483,7 +680,9 @@ def sheet(plan):
         if seq["starts"]["by"] == "automation":
             out.append("| %s | Stage Changed to %s | Tag is not %s | Action plan: %s |"
                        % (seq["plan"], seq["starts"]["stage"], OPTED_OUT_TAG, seq["plan"]))
-    out += ["", "## First text to a new lead", "",
+    out += ["", "Never use an Auto Outreach choice that applies a plan to all leads: it would start follow up for "
+            "people who never agreed to it.",
+            "", "## First text to a new lead", "",
             "Follow Up Boss has no drip texting of its own. It does send one automatic first text: **Admin > Lead "
             "Flow**, pencil icon on the source, **+ Add Initial Text Message** on the rule, pick the template, set "
             "the delay and the sending number, then save. Every later text in the plans above is a task, so a person "
@@ -492,9 +691,16 @@ def sheet(plan):
         if seq.get("first_text"):
             source = seq["source"] if seq["starts"]["by"] == "signin" else seq["starts"]["source"]
             out.append("| %s | %s |" % (source, seq["first_text"]))
-    out += ["", "Leave the source **Open house QR (no follow up)** with no text and no plan: those visitors ticked "
-            "nothing. For automatic text sequences, Follow Up Boss lists partner add-ons (Agent Legend, CallAction, "
-            "Leadngage, StreetText, Texting Betty); none was tried here."]
+    out += ["", "Give the sources **Open house QR (no follow up)** and **Open house QR (voicemail only)** no text "
+            "and no plan: those visitors did not tick the text box. For automatic text sequences, Follow Up Boss "
+            "lists partner add-ons (Agent Legend, CallAction, Leadngage, StreetText, Texting Betty); none was tried "
+            "here.",
+            "", "## What is done by hand", "",
+            "Each lead makes these tasks. A person does each one.", "",
+            "| Sequence | Calls | Texts | Other |", "|---|---|---|---|"]
+    out += ["| %s | %d | %d | %d |" % ((seq["plan"],) + by_hand(seq)) for seq in plan["sequences"]]
+    out += ["", "**Pause after you talk.** When you reach someone by phone, from your own mobile or in person, open "
+            "their contact and pause the plan. The automatic pause only sees replies that arrive in Follow Up Boss."]
     voicemail = [s for s in plan["sequences"] if s["consent"] == "express_voicemail"]
     out += ["", "## Ringless voicemail through Zapier", "",
             "Follow Up Boss has no voicemail drop of its own. The plan adds a tag, Zapier sees the tag and asks "
@@ -502,7 +708,7 @@ def sheet(plan):
             "so the Zap needs no filter and stays at two steps, which Zapier's free plan allows (100 tasks a month).",
             "",
             "1. Record the message as mp3, wav or m4a and upload it to slybroadcast. Words to read: "
-            + " ".join('"%s"' % s["voicemail_script"] for s in voicemail),
+            + " ".join('"%s"' % fill(s["voicemail_script"], plan) for s in voicemail),
             "2. Zapier, **Create Zap**. Trigger: **Follow Up Boss**, **Tag Added to Contact**, tag **Send voicemail**.",
             "3. Action: **Slybroadcast**, **Start New Campaign Using an Audio File** (or **Audio URL**). Fill Audio, "
             "Destination Number from the contact's phone, Caller ID (your own number), Campaign Start Time in "
@@ -512,45 +718,53 @@ def sheet(plan):
             "",
             "The law: Canada's regulator opened a review in June 2026 of whether voicemail drops fall under its calling "
             "rules, and no decision was found on 2026-12-31. Treat a drop like an automated call: only people who "
-            "ticked the box, with your name and a call back number in the recording.",
-            "",
-            "Prices read on 2026-12-31, in USD: slybroadcast 100 delivered voicemails for $8 a month (3 month minimum "
-            "under its terms), or $12 per 100 pay as you go. Zapier Professional, needed only past two steps or 100 tasks, from $19.99 a month billed "
-            "annually.",
-            "", "## Video email", "",
-            "Built in already: the template **Open house 3 - video** carries a play link. Change its `video` entry in "
-            "`plan.json` to the real recording (and add `picture` with a still image address), then `apply --write`. "
-            "It costs nothing and reports no views.",
+            "ticked the box, with your name and a call back number in the recording."]
+    out += [""] + cost_lines(plan)
+    out += ["", "## Video email", "",
+            "The template **Open house 3 - video** carries a play link to " + site + "/video, which sends each person "
+            "to the video of the home they visited. Put each listing's recording in its `video` entry in "
+            "`plan.json` and deploy; the template does not change.",
             "",
             "For view tracking, BombBomb connects to Follow Up Boss directly, without Zapier, and its videos go into "
-            "the same email templates. Set it up from the BombBomb account. BombBomb Pro is $56 a user a month billed "
-            "annually, $70 monthly (read 2026-12-31). The connection was not tried here.",
-            "", "## Open house sign-in", "",
-            "1. Run `python fubkit.py qr` and print the code for the listing. It opens " + site + "/signin?listing=...",
-            "2. A new listing is one more entry under `listings` in `plan.json`, then `npx wrangler deploy` and "
-            "`python fubkit.py qr`.",
-            "3. Unsubscribe link in every message: " + site + "/unsubscribe. It tags the person, records consent as "
-            "withdrawn and pauses their running plans. A reply asking to unsubscribe still has to be acted on by "
-            "hand within 10 business days: paste the address into that page.",
-            "", "## Test before going live", "",
-            "`python fubkit.py test --write --worker-url " + site + "` with `DEMO = \"1\"`, then "
-            "`python fubkit.py retire --write` to move the made-up leads to Trash. Read every line of the report: "
-            "a plan that is not built yet shows as FAIL.", ""]
+            "the same email templates. Set it up from the BombBomb account. The connection was not tried here.",
+            "", "## Each new listing", "",
+            "Add one entry under `listings` in `plan.json` with its `video` link, then `npx wrangler deploy` and "
+            "`python fubkit.py qr`. To have the code work only during the open house, add "
+            "`\"open\": {\"from\": \"2027-01-09T13:00:00-05:00\", \"to\": \"2027-01-09T16:00:00-05:00\"}` to the "
+            "entry. The page takes at most %d sign-ins a day (`daily_cap`)." % plan["daily_cap"],
+            "", "## What runs by itself", "",
+            "Every five minutes the Worker tries again any sign-in or unsubscribe that did not save, records implied "
+            "consent for new inquiries, and pauses the running plans of anyone who unsubscribed, says they have an "
+            "agent, or whose implied consent ran out. When a lead becomes a past client or a listing client, the lead "
+            "plans that were running before are paused. A pause can come up to five minutes late, so an email set "
+            "for day 0 may already have gone.",
+            "",
+            "Once a week it writes a task in Follow Up Boss with the counts, on a contact named **Open house kit "
+            "Reports**. If a week passes with no such task, the job has stopped: check the key first.",
+            "", "## Unsubscribes and handing over", "",
+            "1. Every message links to " + site + "/unsubscribe. A reply asking to unsubscribe still has to be acted "
+            "on by hand within 10 business days: paste the address into that page.",
+            "2. To end the kit's access, remove the second user from the account: each user has their own API key. "
+            "Then `npx wrangler delete` removes the pages and the schedule.",
+            ""]
     return "\n".join(out)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["check", "apply", "test", "sheet", "qr", "retire"])
+    parser.add_argument("command", choices=["check", "preflight", "apply", "consent", "test", "sheet", "qr", "retire"])
     parser.add_argument("--plan", default=str(PLAN_FILE))
     parser.add_argument("--write", action="store_true", help="change the account; without it nothing is written")
+    parser.add_argument("--overwrite", action="store_true", help="apply: replace wording that differs from the plan")
+    parser.add_argument("--csv", help="consent: a file with the columns email, basis, date")
     parser.add_argument("--stand-in", action="store_true",
                         help="test with a ready made action plan where ours is not built yet")
     parser.add_argument("--worker-url", help="send the open house test leads through this live sign-in page")
     parser.add_argument("--out", help="file for the build sheet, folder for the QR codes, or file for the report")
     args = parser.parse_args(argv)
     plan = load_plan(args.plan)
-    problems = check(plan)
+    config = pathlib.Path(args.plan).with_name("wrangler.toml")
+    problems = check(plan, live=not demo_on(config if config.exists() else HERE / "wrangler.toml"))
     if problems:
         print("\n".join("PROBLEM: " + p for p in problems))
         return 1
@@ -570,15 +784,36 @@ def main(argv=None):
     if not key:
         print("Set FUB_API_KEY first.", file=sys.stderr)
         return 2
-    api = Api(key, os.environ.get("FUB_BASE_URL", openhouse.BASE_URL), system_key=os.environ.get("FUB_SYSTEM_KEY"))
+    api = Api(key, os.environ.get("FUB_BASE_URL", openhouse.BASE_URL), system_key=os.environ.get("FUB_SYSTEM_KEY"),
+              system=os.environ.get("FUB_SYSTEM") or SYSTEM)
     mode = "" if args.write else " (dry run, nothing written; add --write)"
     try:
         if args.command == "apply":
-            done = apply(api, plan, args.write)
-            for kind, name, action in done:
+            done = apply(api, plan, args.write, args.overwrite)
+            for kind, name, action, changed in done:
                 print("%-9s %-14s %s" % (action, kind, name))
-            counts = {a: sum(1 for d in done if d[2] == a) for a in ("create", "update", "unchanged")}
-            print("create %(create)d, update %(update)d, unchanged %(unchanged)d" % counts + mode)
+                for line in changed:
+                    print("          " + line)
+            counts = {a: sum(1 for d in done if d[2] == a) for a in ("create", "update", "differs", "unchanged")}
+            print("create %(create)d, update %(update)d, differs %(differs)d, unchanged %(unchanged)d" % counts + mode)
+            if counts["differs"]:
+                print("Wording that differs was left as it is in the account. Add --overwrite to replace it.")
+            return 0
+        if args.command == "preflight":
+            found = preflight(api, plan, os.environ.get("FUB_SYSTEM_KEY"))
+            for ready, sentence in found:
+                print("%s  %s" % ("OK  " if ready else "TODO", sentence))
+            print("By hand, because the API does not show it: the SPF, DKIM and DMARC records of the sending domain.")
+            return 0 if all(ready for ready, _ in found) else 1
+        if args.command == "consent":
+            if not args.csv:
+                print("Give --csv a file with the columns email, basis, date.", file=sys.stderr)
+                return 2
+            with open(args.csv, encoding="utf-8-sig", newline="") as handle:
+                done = record_consent(api, list(csv.DictReader(handle)), args.write, datetime.date.today())
+            for email, outcome in done:
+                print("%s: %s" % (email, outcome))
+            print("%d rows%s" % (len(done), mode))
             return 0
         if args.command == "retire":
             moved = retire(api, plan, args.write)

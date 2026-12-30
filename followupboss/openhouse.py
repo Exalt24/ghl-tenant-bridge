@@ -172,7 +172,8 @@ def main(argv=None):
     if not key:
         print("Set FUB_API_KEY first.", file=sys.stderr)
         return 2
-    client = Client(key, os.environ.get("FUB_BASE_URL", BASE_URL), system_key=os.environ.get("FUB_SYSTEM_KEY"))
+    client = Client(key, os.environ.get("FUB_BASE_URL", BASE_URL), system_key=os.environ.get("FUB_SYSTEM_KEY"),
+                    system=os.environ.get("FUB_SYSTEM") or "open-house-signin")
     make_server(client, listings, args.port).serve_forever()
     return 0
 

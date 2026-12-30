@@ -2,19 +2,39 @@
   "site_url": "https://openhouse-signin.dcruz-666.workers.dev",
   "sender": {
     "business": "Sample Realty Team",
+    "brokerage": "Sample Brokerage Inc.",
     "mailing_address": "100 Sample Street, Sampleton, Ontario A1A 1A1",
     "email": "hello@example.com",
     "phone": "416-555-0100"
   },
   "consent_wording": {
-    "version": "v1",
-    "follow_up": "Yes, Sample Realty Team may email and text me about homes and my search. I can unsubscribe at any time.",
-    "voicemail": "Yes, Sample Realty Team may also leave me a recorded voicemail."
+    "version": "v2",
+    "follow_up": "Yes, {business}, {brokerage}, may email and text me about homes and my search. I can unsubscribe at any time.",
+    "voicemail": "Yes, {business} may also leave me a recorded voicemail."
+  },
+  "privacy": {
+    "retention": "We keep your details while we are in touch about your search, and delete them when you ask, unless the law requires us to keep a record. A sign-in that could not be saved at once is held for up to 30 days."
+  },
+  "daily_cap": 150,
+  "costs": {
+    "read_on": "2026-12-31",
+    "needed": [
+      {"item": "Follow Up Boss Grow, one user, billed monthly (58 when billed annually)", "usd": 69},
+      {"item": "Cloudflare Workers and D1 free plan", "usd": 0}
+    ],
+    "optional": [
+      {"item": "A second Follow Up Boss user to hold the key, per month", "usd": 69},
+      {"item": "Follow Up Boss calling add on, per user per month, to call from inside it (33 when billed annually)", "usd": 39},
+      {"item": "slybroadcast, 100 voicemails a month, 3 month minimum", "usd": 8},
+      {"item": "Zapier Professional, only past a two step Zap or 100 tasks a month", "usd": 20},
+      {"item": "BombBomb Pro, per user per month, only for video view tracking (56 when billed annually)", "usd": 70}
+    ]
   },
   "listings": [
     {
       "id": "12-sample-street",
-      "property": {"street": "12 Sample Street", "city": "Sampleton", "state": "ON", "code": "A1A 1A1"}
+      "property": {"street": "12 Sample Street", "city": "Sampleton", "state": "ON", "code": "A1A 1A1"},
+      "video": "https://example.com/open-house-video"
     }
   ],
   "email_templates": [
@@ -45,7 +65,7 @@
         "I recorded a short video about the home and the streets around it, in case you want a second look.",
         "%agent_first_name%"
       ],
-      "video": {"url": "https://example.com/open-house-video", "label": "Play the video"}
+      "video": {"label": "Play the video"}
     },
     {
       "name": "New lead 1 - hello",
@@ -185,7 +205,7 @@
       "consent": "express_voicemail",
       "tags": ["Open house"],
       "test_person": "visitor",
-      "voicemail_script": "Hi, this is the Sample Realty Team, following up on the open house. If you have a question about the home, call or text us at 416-555-0100. To stop these messages, call or text the same number.",
+      "voicemail_script": "Hi, this is {business} with {brokerage}, following up on the open house. If you have a question about the home, call or text us at {phone}. To stop these messages, call or text the same number.",
       "steps": [
         {"day": 2, "do": "voicemail", "tag": "Send voicemail"}
       ]
