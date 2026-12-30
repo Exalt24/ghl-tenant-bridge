@@ -642,7 +642,8 @@ def sheet(plan):
         "8. Before the Worker is deployed, record consent for the people already in the account: make a file with the "
         "columns `email,basis,date` (basis is `inquiry`, `purchase` or `express`), then `python fubkit.py consent "
         "--csv contacts.csv` to read what it would do and add `--write`. Do it again after every CSV you import. The "
-        "job goes by what this records.",
+        "job goes by what this records. Give past clients their purchase date: with nothing on file, a client counts "
+        "from the day their client plan started, so one whose plan is more than two years old has every plan paused.",
         "9. Make a key for this kit only, signed in as the owner or an Admin: Admin > API > Create API Key. An "
         "Agent's key sees only that agent's contacts, so it is not enough. A separate Admin user for the kit also "
         "works, but it is another paid user. Deploy with `npx wrangler deploy`, which also creates the database and "

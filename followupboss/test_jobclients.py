@@ -58,6 +58,41 @@ class MoveOnTests(Job):
                 self.assertEqual(person["customConsentBasis"], "implied business" if age < 730 else "implied inquiry")
                 self.assertNotIn("Has an agent", person["tags"])
 
+    # CLASS-TABLE: basis on file x age of its date x stage, with the client plan started today or 60 days ago.
+    # Recorded, dated the start: nothing on file; an inquiry or purchase within 730 days of the start; any purchase
+    # when listing. Never over a no, a yes or the Unsubscribed tag.
+    def test_what_a_client_plan_records_for_each_basis_age_and_stage(self):
+        express = "express: email, text"
+        cases = list(itertools.product(
+            ("", "none", "implied inquiry", "implied business", express, "withdrawn", "opted out"),
+            (90, 760, 800), (("Past Client", PAST), ("Active Listing", LISTING)), (0, 60)))
+        people = []
+        for basis, age, (stage, plan), started in cases:
+            fields = {"stage": stage}
+            if basis == "opted out":
+                fields.update(tags=["Unsubscribed"], customConsentBasis="implied business",
+                              customConsentDate=ago(age))
+            elif basis:
+                fields["customConsentBasis"] = basis
+                if basis != "none":
+                    fields["customConsentDate"] = ago(age)
+            person = self.state.add_person(**fields)
+            self.state.enrol(person, plan, date=ago(started))
+            people.append((person, person.get("customConsentBasis") or "", person.get("customConsentDate")))
+        for _ in range(10):
+            self.run_job()
+        for (person, was, dated), (basis, age, (stage, plan), started) in zip(people, cases):
+            recent = age - started <= 730
+            recorded = (basis == ""
+                        or basis == "implied inquiry" and recent
+                        or basis == "implied business" and (stage == "Active Listing" or recent))
+            runs = recorded or basis in ("none", express)
+            with self.subTest(basis=basis, age=age, stage=stage, started=started):
+                self.assertEqual((person.get("customConsentBasis") or "", person.get("customConsentDate"),
+                                  self.statuses(person)[plan]),
+                                 ("implied business" if recorded else was, ago(started) if recorded else dated,
+                                  "Running" if runs else "Paused"))
+
     def test_clients_one_run_has_no_room_for_are_not_paused_while_they_wait(self):
         people = [self.state.add_person(stage="Past Client", tags=["Has an agent"],
                                         customConsentBasis="express: email, text") for _ in range(30)]

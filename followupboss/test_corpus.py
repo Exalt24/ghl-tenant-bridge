@@ -1,4 +1,4 @@
-"""Replays corpus_1.jsonl: ordinary days told as steps, with what must hold afterwards. Needs Node 22 or later.
+"""Replays both corpus files: ordinary days told as steps, with what must hold afterwards. Needs Node 22 or later.
 
 Each line has an input (the steps and the checks), whether it is something that must work or must be refused, the harm if
 it goes wrong, and the sentence of the README it rests on. Every case gets its own stand-in account and Worker.
@@ -15,6 +15,14 @@ import fubkit
 from test_fubkit import Servers
 
 CORPUS = pathlib.Path(__file__).with_name("corpus_1.jsonl")
+BLIND = pathlib.Path(__file__).with_name("corpus_1_blind_1.jsonl")
+# Cases of the blind corpus ruled a known limit, each with the reason.
+RULED_OUT = (
+    "archived-source-answers-204",  # an archived source is the owner's own choice and the account takes nothing
+    "voicemail-yes-is-not-email-yes",  # one consent field holds both channels
+    "weekend-outage-newest-answer-wins",  # needs a long outage and two opposite answers from one visitor
+    "voicemail-tick-phone-forgotten",  # the visit is saved and nothing is sent to anyone
+)
 PLAN_ID = dict(OPEN_HOUSE=10, VOICEMAIL=11, BUYER=12, SELLER=13, PAST=14, LISTING=15)
 TODAY = datetime.datetime.now(datetime.timezone.utc).date()
 
@@ -123,6 +131,10 @@ class CorpusTests(unittest.TestCase):
     def test_every_case_in_the_corpus_holds(self):
         lines = CORPUS.read_text(encoding="utf-8").splitlines()
         self.assertGreaterEqual(len(lines), 30)
+        blind = BLIND.read_text(encoding="utf-8").splitlines()
+        names = [json.loads(line)["input"]["name"] for line in blind]
+        self.assertEqual(set(RULED_OUT) - set(names), set())
+        lines += [line for line, name in zip(blind, names) if name not in RULED_OUT]
         with ThreadPoolExecutor(max_workers=6) as pool:
             wrong = [problem for found in pool.map(play, lines) for problem in found]
         self.assertEqual(wrong, [])

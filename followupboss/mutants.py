@@ -130,7 +130,14 @@ MUTANTS = {
         "a long deal gets no business basis": (
             'consentEnds("implied business", person.customConsentDate) >=',
             'consentEnds("implied inquiry", person.customConsentDate) >='),
-        "an old agent answer pauses the client plan": ("if (tagged(person, HAS_AGENT)) {", "if (false) {"),
+        "a client with nothing on file gets no basis": ("if ((!basis\n", "if ((false\n"),
+        "a recorded no gets a business basis": ("if ((!basis\n", 'if ((!basis || basis === "none"\n'),
+        "a recent inquiry gets no business basis": ('(basis === "implied inquiry" && recent)', "false"),
+        "a recent purchase is not moved forward": ('"Active Listing" || recent)', '"Active Listing")'),
+        "a new listing keeps the old purchase date": ('(seq.starts.stage === "Active Listing" || recent)', "recent"),
+        "an old purchase gets a new date": ('(seq.starts.stage === "Active Listing" || recent)', "true"),
+        "an unsubscribed client gets a basis": ('&& lasts(person, "implied business", started)) {', ") {"),
+        "an old agent answer pauses the client plan":("if (tagged(person, HAS_AGENT)) {", "if (false) {"),
         "a client still waiting is swept": (' && !waiting.has(each.id)', ""),
         "a failed step is not counted": ('await bump(env, "failed")', 'await Promise.resolve()'),
         "older lead plans run on": (

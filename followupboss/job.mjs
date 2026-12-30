@@ -200,10 +200,15 @@ async function moveOn(api, env, rows, people, plans) {
           waiting.add(row.id);
           continue;
         }
-        // Deals take months. A lead who becomes a client within the two years a purchase counts for has done business,
-        // from that day. An older inquiry is more likely an old contact being tidied up, so it gets nothing new.
-        if (basisOf(person) === "implied inquiry" && person.customConsentDate
-            && consentEnds("implied business", person.customConsentDate) >= new Date(started).getTime()
+        // Deals take months, so an inquiry or a purchase within the two years a purchase counts for makes this client
+        // business done from that day. So does a client with nothing on file ("none" is a no and stays), and a new
+        // listing however old the last purchase is. An older date is more likely an old contact being tidied up.
+        const basis = basisOf(person);
+        const recent = Boolean(person.customConsentDate)
+          && consentEnds("implied business", person.customConsentDate) >= new Date(started).getTime();
+        if ((!basis
+            || (basis === "implied inquiry" && recent)
+            || (basis === "implied business" && (seq.starts.stage === "Active Listing" || recent)))
             && lasts(person, "implied business", started)) {
           await record(api, env, person, "implied business", started);
         }
