@@ -1,0 +1,19 @@
+name = "openhouse-signin"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+# DEMO takes only made-up contacts. STAND_IN uses a ready made action plan where ours is not built yet.
+# Set both to "0" before real visitors. The API key is a secret: `wrangler secret put FUB_API_KEY`.
+[vars]
+DEMO = "1"
+STAND_IN = "1"
+
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }
+
+[observability]
+enabled = true

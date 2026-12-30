@@ -1,0 +1,275 @@
+{
+  "site_url": "https://openhouse-signin.dcruz-666.workers.dev",
+  "sender": {
+    "business": "Sample Realty Team",
+    "mailing_address": "100 Sample Street, Sampleton, Ontario A1A 1A1",
+    "email": "hello@example.com",
+    "phone": "416-555-0100"
+  },
+  "consent_wording": {
+    "version": "v1",
+    "follow_up": "Yes, Sample Realty Team may email and text me about homes and my search. I can unsubscribe at any time.",
+    "voicemail": "Yes, Sample Realty Team may also leave me a recorded voicemail."
+  },
+  "listings": [
+    {
+      "id": "12-sample-street",
+      "property": {"street": "12 Sample Street", "city": "Sampleton", "state": "ON", "code": "A1A 1A1"}
+    }
+  ],
+  "email_templates": [
+    {
+      "name": "Open house 1 - thanks",
+      "subject": "Thanks for coming to the open house",
+      "paragraphs": [
+        "Hi %contact_first_name%,",
+        "Thanks for dropping by the open house. What did you think of the place?",
+        "If it was not quite right, tell me what was missing and I will keep an eye out.",
+        "%agent_first_name%"
+      ]
+    },
+    {
+      "name": "Open house 2 - similar homes",
+      "subject": "A few homes like the one you saw",
+      "paragraphs": [
+        "Hi %contact_first_name%,",
+        "Would it help if I sent a few homes close to the one you visited? A yes is enough and I will put a short list together.",
+        "%agent_first_name%"
+      ]
+    },
+    {
+      "name": "Open house 3 - video",
+      "subject": "A short video about the home you saw",
+      "paragraphs": [
+        "Hi %contact_first_name%,",
+        "I recorded a short video about the home and the streets around it, in case you want a second look.",
+        "%agent_first_name%"
+      ],
+      "video": {"url": "https://example.com/open-house-video", "label": "Play the video"}
+    },
+    {
+      "name": "New lead 1 - hello",
+      "subject": "Your home search",
+      "paragraphs": [
+        "Hi %contact_first_name%,",
+        "Thanks for getting in touch. What has you looking right now, and when would you like to be moved in?",
+        "%agent_first_name%"
+      ]
+    },
+    {
+      "name": "New lead 2 - areas",
+      "subject": "Which neighbourhoods are you looking at?",
+      "paragraphs": [
+        "Hi %contact_first_name%,",
+        "If you tell me the two or three areas you like and a rough budget, I can set up a list of homes for you to look through.",
+        "%agent_first_name%"
+      ]
+    },
+    {
+      "name": "Buyer nurture - check in",
+      "subject": "Still looking, %contact_first_name%?",
+      "paragraphs": [
+        "Hi %contact_first_name%,",
+        "Are you still thinking about a move this year? No rush either way. Reply when it suits you.",
+        "%agent_first_name%"
+      ]
+    },
+    {
+      "name": "Seller 1 - home value",
+      "subject": "About your home",
+      "paragraphs": [
+        "Hi %contact_first_name%,",
+        "You asked what your home could sell for. If you send me the address and anything you have updated lately, I can prepare what similar homes have sold for.",
+        "%agent_first_name%"
+      ]
+    },
+    {
+      "name": "Seller 2 - what affects price",
+      "subject": "What moves the price of a home",
+      "paragraphs": [
+        "Hi %contact_first_name%,",
+        "The biggest things are location, condition, size and what nearby homes have sold for recently. Updates to the kitchen, bathrooms, roof and windows are worth telling me about.",
+        "%agent_first_name%"
+      ]
+    },
+    {
+      "name": "Seller 3 - check in",
+      "subject": "Any questions about selling?",
+      "paragraphs": [
+        "Hi %contact_first_name%,",
+        "Do you have a date in mind for selling, or are you only looking into it for now? Either answer helps me know what to send you.",
+        "%agent_first_name%"
+      ]
+    },
+    {
+      "name": "Past client 1 - settling in",
+      "subject": "How is the new place?",
+      "paragraphs": [
+        "Hi %contact_first_name%,",
+        "You have had a few weeks in the new place now. How is it going? If you need a name for any work around the house, ask me.",
+        "%agent_first_name%"
+      ]
+    },
+    {
+      "name": "Past client 2 - six months",
+      "subject": "Six months in",
+      "paragraphs": [
+        "Hi %contact_first_name%,",
+        "It has been about six months. If you would like to know what homes near yours are selling for, I can send that over.",
+        "%agent_first_name%"
+      ]
+    },
+    {
+      "name": "Past client 3 - one year",
+      "subject": "One year in your home",
+      "paragraphs": [
+        "Hi %contact_first_name%,",
+        "It has been a year since the move. I hope it has been a good one. I am around if you or someone you know has a question about buying or selling.",
+        "%agent_first_name%"
+      ]
+    },
+    {
+      "name": "Listing 1 - you are live",
+      "subject": "Your home is now listed",
+      "paragraphs": [
+        "Hi %contact_first_name%,",
+        "Your home is listed as of today. I will call after the first showings with what people said.",
+        "%agent_first_name%"
+      ]
+    },
+    {
+      "name": "Listing 2 - first week",
+      "subject": "Your first week on the market",
+      "paragraphs": [
+        "Hi %contact_first_name%,",
+        "Here is where we are after the first week. I will go through the showings and feedback with you on a call.",
+        "%agent_first_name%"
+      ]
+    }
+  ],
+  "text_templates": [
+    {"name": "Open house - text thanks", "message": "Hi %contact_first_name%, thanks for coming by the open house. What did you think of the place?"},
+    {"name": "Open house - text follow up", "message": "Hi %contact_first_name%, would a short list of homes like the one you saw be useful?"},
+    {"name": "New lead - text hello", "message": "Hi %contact_first_name%, thanks for reaching out about homes. When is a good time for a quick call?"},
+    {"name": "Seller - text hello", "message": "Hi %contact_first_name%, thanks for asking about selling your home. When is a good time to talk?"},
+    {"name": "Buyer nurture - text check in", "message": "Hi %contact_first_name%, are you still thinking about a move this year? No rush either way."}
+  ],
+  "sequences": [
+    {
+      "id": "open_house",
+      "plan": "Open House Visitor",
+      "stand_in": "Open House Leads",
+      "starts": {"by": "signin"},
+      "event": "Visited Open House",
+      "source": "Open house QR",
+      "consent": "express",
+      "tags": ["Open house"],
+      "test_person": "visitor",
+      "first_text": "Open house - text thanks",
+      "steps": [
+        {"day": 0, "do": "email", "template": "Open house 1 - thanks"},
+        {"day": 1, "do": "task", "text": "Call the open house visitor"},
+        {"day": 3, "do": "email", "template": "Open house 2 - similar homes"},
+        {"day": 7, "do": "text_task", "template": "Open house - text follow up"},
+        {"day": 14, "do": "email", "template": "Open house 3 - video"},
+        {"day": 30, "do": "add_tag", "tag": "Nurture"}
+      ]
+    },
+    {
+      "id": "open_house_voicemail",
+      "plan": "Open House Voicemail",
+      "stand_in": "Stale Lead Engagement",
+      "starts": {"by": "signin"},
+      "event": "Visited Open House",
+      "source": "Open house QR",
+      "consent": "express_voicemail",
+      "tags": ["Open house"],
+      "test_person": "visitor",
+      "voicemail_script": "Hi, this is the Sample Realty Team, following up on the open house. If you have a question about the home, call or text us at 416-555-0100. To stop these messages, call or text the same number.",
+      "steps": [
+        {"day": 2, "do": "voicemail", "tag": "Send voicemail"}
+      ]
+    },
+    {
+      "id": "online_buyer",
+      "plan": "Online Buyer Lead",
+      "stand_in": "Buyer New Lead Website Registration",
+      "starts": {"by": "lead_flow", "source": "your website or portal buyer lead source"},
+      "event": "Registration",
+      "source": "Sample website",
+      "consent": "implied_inquiry",
+      "tags": ["Buyer"],
+      "test_person": "buyer",
+      "first_text": "New lead - text hello",
+      "steps": [
+        {"day": 0, "do": "email", "template": "New lead 1 - hello"},
+        {"day": 0, "do": "task", "text": "Call the new buyer lead"},
+        {"day": 2, "do": "email", "template": "New lead 2 - areas"},
+        {"day": 5, "do": "task", "text": "Second call attempt"},
+        {"day": 30, "do": "email", "template": "Buyer nurture - check in"},
+        {"day": 60, "do": "text_task", "template": "Buyer nurture - text check in"},
+        {"day": 60, "do": "add_tag", "tag": "Nurture"}
+      ]
+    },
+    {
+      "id": "seller_valuation",
+      "plan": "Seller Valuation Lead",
+      "stand_in": "Seller - Home Evaluation Request",
+      "starts": {"by": "lead_flow", "source": "your home value form lead source"},
+      "event": "Seller Inquiry",
+      "source": "Sample home value form",
+      "consent": "implied_inquiry",
+      "tags": ["Seller"],
+      "test_person": "seller",
+      "first_text": "Seller - text hello",
+      "steps": [
+        {"day": 0, "do": "email", "template": "Seller 1 - home value"},
+        {"day": 0, "do": "task", "text": "Pull recent sales near the address"},
+        {"day": 2, "do": "task", "text": "Call to book a walkthrough"},
+        {"day": 5, "do": "email", "template": "Seller 2 - what affects price"},
+        {"day": 14, "do": "email", "template": "Seller 3 - check in"},
+        {"day": 30, "do": "add_tag", "tag": "Nurture"}
+      ]
+    },
+    {
+      "id": "past_client",
+      "plan": "Past Client Stay In Touch",
+      "stand_in": "Post Closing Plan",
+      "starts": {"by": "automation", "stage": "Past Client"},
+      "consent": "implied_business",
+      "tags": ["Past client"],
+      "test_person": "past_client",
+      "steps": [
+        {"day": 30, "do": "email", "template": "Past client 1 - settling in"},
+        {"day": 180, "do": "email", "template": "Past client 2 - six months"},
+        {"day": 365, "do": "email", "template": "Past client 3 - one year"},
+        {"day": 365, "do": "task", "text": "Call on the one year date"}
+      ]
+    },
+    {
+      "id": "new_listing",
+      "plan": "New Listing",
+      "stand_in": "Seller Lead Drip",
+      "starts": {"by": "automation", "stage": "Active Listing"},
+      "consent": "implied_business",
+      "tags": ["Seller", "Listing"],
+      "test_person": "listing_client",
+      "steps": [
+        {"day": 0, "do": "email", "template": "Listing 1 - you are live"},
+        {"day": 0, "do": "task", "text": "Put up the sign and post the listing"},
+        {"day": 3, "do": "task", "text": "Call the seller with showing feedback"},
+        {"day": 7, "do": "email", "template": "Listing 2 - first week"},
+        {"day": 14, "do": "task", "text": "Review price and feedback with the seller"}
+      ]
+    }
+  ],
+  "test_people": {
+    "visitor": {"first_name": "Jamie", "last_name": "Kitvisitor", "email": "jamie.kitvisitor@example.com", "phone": "416-555-0111"},
+    "buyer": {"first_name": "Robin", "last_name": "Kitbuyer", "email": "robin.kitbuyer@example.com", "phone": "416-555-0112"},
+    "seller": {"first_name": "Drew", "last_name": "Kitseller", "email": "drew.kitseller@example.com", "phone": "416-555-0113"},
+    "past_client": {"first_name": "Quinn", "last_name": "Kitclient", "email": "quinn.kitclient@example.com", "phone": "416-555-0114"},
+    "listing_client": {"first_name": "Harper", "last_name": "Kitlisting", "email": "harper.kitlisting@example.com", "phone": "416-555-0115"},
+    "no_follow_up": {"first_name": "Sage", "last_name": "Kitquiet", "email": "sage.kitquiet@example.com", "phone": "416-555-0116"},
+    "opts_out": {"first_name": "Reese", "last_name": "Kitoptout", "email": "reese.kitoptout@example.com", "phone": "416-555-0117"}
+  }
+}
