@@ -74,6 +74,39 @@ jobs:
       - name: Every guard has a mutant that the tests catch
         run: python mutants.py
 
+  # The Access migration, on the committed export of the sample file, a real Postgres and a stand-in HighLevel.
+  accessmigration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: accessmigration
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL_TEST: postgresql://postgres:pw@127.0.0.1:5432/postgres
+      ACCESS_REQUIRE_PG: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements-dev.txt
+      - name: Suite
+        run: python -m pytest -q
+      - name: Every rule has a mutant that the tests catch
+        run: python mutants.py
+
   # The sales morning report, on hand-worked days and a stand-in HighLevel: no account, no token.
   zohoprojects:
     runs-on: ubuntu-latest
