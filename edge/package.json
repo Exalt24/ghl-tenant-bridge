@@ -14,10 +14,10 @@
     "test:all": "npm run typecheck && npm test && npm run test:mutants && npm run test:workerd && npm run test:workflow"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261117.1",
+    "@cloudflare/workers-types": "^5.20261217.1",
     "drizzle-kit": "^0.31.11",
-    "typescript": "^7.0.2",
-    "wrangler": "^4.163.0"
+    "typescript": "^7.1.2",
+    "wrangler": "^4.177.0"
   },
   "overrides": {
     "undici": "7.30.1",
@@ -27,8 +27,8 @@
     }
   },
   "dependencies": {
-    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite": "^0.6.4",
     "drizzle-orm": "^0.45.4",
-    "hono": "^5.0.1"
+    "hono": "^5.0.5"
   }
 }
